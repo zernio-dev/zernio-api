@@ -2,75 +2,69 @@
 
 Endpoints for managing Google Business Profile (GBP) listings beyond posting: reviews, location details, attributes, services, menus, photos, and action links.
 
-All endpoints take the Zernio GBP account ID at `{accountId}` (from `/v1/accounts`). Every endpoint accepts an optional `?locationId=` query to override the account's default selected location — use `GET /v1/accounts/{accountId}/gmb-locations` to list the valid IDs.
+In v2 the location is in the path: `/v2/accounts/{accountId}/locations/{locationId}/...`, where `accountId` is the Zernio GBP account id (from `GET /v2/accounts`) and `locationId` is Google's numeric location id: the one the account is connected to, or another location its Google login manages. List them with `GET /v2/accounts/{accountId}/destinations` (each item's `id`; `isDefault` marks the connected one).
 
 ## Connection flow (headless)
 
-| Method | Path | Purpose |
-|--------|------|---------|
-| GET    | `/v1/connect/googlebusiness/locations` | List manageable locations (requires `pendingDataToken` from OAuth callback, or legacy `tempToken`) |
-| POST   | `/v1/connect/googlebusiness/select-location` | Save the user's chosen location and finalize the connection |
-
-After OAuth, Google redirects to your URL with `step=select_location&pendingDataToken=...`. Use that token to list locations and select one. See `connect.md` for the general OAuth flow.
+Connect with `POST /v2/connections` (`"platform": "googlebusiness"`). After OAuth the connection is `awaiting_selection`: `GET /v2/connections/{connectionId}` lists the locations as `options`, and `POST /v2/connections/{connectionId}/complete` with `optionIds` selects one. See `connect.md`.
 
 ## Reviews
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET    | `/v1/accounts/{accountId}/gmb-reviews` | List reviews (paginated, includes owner replies) |
-| POST   | `/v1/accounts/{accountId}/gmb-reviews/batch` | Fetch reviews across multiple locations in one request |
+| GET    | `/v2/reviews?accountId=...` | List reviews (cursor, newest first, includes owner replies) |
+| POST   | `/v2/reviews/{reviewId}/replies` | Reply, or replace the reply |
+| DELETE | `/v2/reviews/{reviewId}/replies` | Delete the reply |
 
 ```bash
-curl "https://zernio.com/api/v1/accounts/ACC/gmb-reviews?pageSize=50" \
+curl "https://api.zernio.com/v2/reviews?accountId=ACC&limit=50&include=summary" \
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
-Response includes `reviews[]` (with `reviewer`, `rating` 1–5, `starRating` enum, `comment`, `reviewReply`), `averageRating`, `totalReviewCount`, `nextPageToken`.
+`accountId` takes one account or up to 25 comma separated. `include=summary` adds `totalReviews`, `averageRating`, `ratingCounts` and `withReply` on the first page. Filters: `minRating`, `maxRating`, `hasReply`.
 
-**Batch across locations:**
-```bash
-curl -X POST https://zernio.com/api/v1/accounts/ACC/gmb-reviews/batch \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -d '{"locationNames": ["accounts/123/locations/456", "accounts/123/locations/789"], "pageSize": 50}'
-```
+**Across locations** (v1's `gmb-reviews/batch`): pass one GBP `accountId` and `locations=accounts/123/locations/456,accounts/123/locations/789` (up to 50) for other locations its Google user manages. Reviews of those extra locations are read only (no replies) and fire no webhooks.
 
-Reply to a review via the unified inbox: `POST /v1/inbox/reviews/{reviewId}/reply` (see `inbox.md`). Delete a reply (GBP only): `DELETE /v1/inbox/reviews/{reviewId}/reply`.
+See `inbox.md` for the review fields.
 
 ## Location Details
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET    | `/v1/accounts/{accountId}/gmb-location-details` | Hours, description, phone, website, categories, services |
-| PUT    | `/v1/accounts/{accountId}/gmb-location-details` | Update with a required `updateMask` |
+| GET    | `/v2/accounts/{accountId}/locations/{locationId}` | Hours, description, phone, website, categories, services |
+| PATCH  | `/v2/accounts/{accountId}/locations/{locationId}` | Update with a required `updateMask` and `changes` |
 
-GET supports `readMask` (comma-separated fields): `name`, `title`, `phoneNumbers`, `categories`, `storefrontAddress`, `websiteUri`, `regularHours`, `specialHours`, `serviceArea`, `serviceItems`, `profile`, `openInfo`, `metadata`, `moreHours`.
+GET answers `{ locationId, fetchedAt, details }` from the copy stored at the last read; `refresh=true` reads Google again (at most once a minute). `fields` (comma separated top-level fields, v1's `readMask`) limits `details`.
 
-PUT proxies Google's Business Information API `locations.patch` — any valid `updateMask` works. Common fields:
+PATCH proxies Google's Business Information API `locations.patch`: `updateMask` names the Location fields as Google names them, and `changes` carries their new values.
 
 ```bash
 # Update business hours + holiday closures
-curl -X PUT https://zernio.com/api/v1/accounts/ACC/gmb-location-details \
+curl -X PATCH https://api.zernio.com/v2/accounts/ACC/locations/LOCATION_ID \
   -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
   -d '{
     "updateMask": "regularHours,specialHours",
-    "regularHours": {
-      "periods": [
-        { "openDay": "MONDAY", "openTime": "09:00", "closeDay": "MONDAY", "closeTime": "17:00" },
-        { "openDay": "SATURDAY", "openTime": "10:00", "closeDay": "SATURDAY", "closeTime": "14:00" }
-      ]
-    },
-    "specialHours": {
-      "specialHourPeriods": [
-        { "startDate": { "year": 2026, "month": 12, "day": 25 }, "closed": true }
-      ]
+    "changes": {
+      "regularHours": {
+        "periods": [
+          { "openDay": "MONDAY", "openTime": "09:00", "closeDay": "MONDAY", "closeTime": "17:00" },
+          { "openDay": "SATURDAY", "openTime": "10:00", "closeDay": "SATURDAY", "closeTime": "14:00" }
+        ]
+      },
+      "specialHours": {
+        "specialHourPeriods": [
+          { "startDate": { "year": 2026, "month": 12, "day": 25 }, "closed": true }
+        ]
+      }
     }
   }'
 
 # Update categories
-# updateMask: "categories" + primaryCategory.name = "categories/gcid:laundromat"
+# updateMask: "categories", changes.categories.primaryCategory.name = "categories/gcid:laundromat"
 
-# Update services (see also GMB Services below)
-# updateMask: "serviceItems"
+# Update the description
+# updateMask: "profile.description", changes.profile.description = "..."
 ```
 
 ## Attributes
@@ -79,13 +73,15 @@ Amenities / services flags (e.g. `has_delivery`, `has_outdoor_seating`, `pay_cre
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET    | `/v1/accounts/{accountId}/gmb-attributes` | Current attribute values |
-| PUT    | `/v1/accounts/{accountId}/gmb-attributes` | Update with `attributeMask` |
+| GET    | `/v2/accounts/{accountId}/locations/{locationId}/attributes` | Current attribute values |
+| PATCH  | `/v2/accounts/{accountId}/locations/{locationId}/attributes` | Update with `attributeMask` |
 
-Types: `BOOL` (`values: [true]`), `ENUM`, `URL`, `REPEATED_ENUM` (uses `repeatedEnumValue.setValues` / `unsetValues`).
+Types: `BOOL` (`values: [true]`), `ENUM`, `URL`, `REPEATED_ENUM` (uses `repeatedEnumValue.setValues` / `unsetValues`). An attribute named in `attributeMask` but missing from `attributes` is cleared.
 
 ```bash
-curl -X PUT https://zernio.com/api/v1/accounts/ACC/gmb-attributes \
+curl -X PATCH https://api.zernio.com/v2/accounts/ACC/locations/LOCATION_ID/attributes \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
   -d '{
     "attributes": [
       { "name": "has_delivery", "values": [true] },
@@ -100,13 +96,15 @@ curl -X PUT https://zernio.com/api/v1/accounts/ACC/gmb-attributes \
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET    | `/v1/accounts/{accountId}/gmb-services` | List services |
-| PUT    | `/v1/accounts/{accountId}/gmb-services` | **Replace entire list** (Google API requires full replacement) |
+| GET    | `/v2/accounts/{accountId}/locations/{locationId}/services` | List services |
+| PATCH  | `/v2/accounts/{accountId}/locations/{locationId}/services` | **Replace the entire list** (Google does not update single items) |
 
 Each item is either `structuredServiceItem` (Google catalog `serviceTypeId`, e.g. `job_type_id:plumbing_drain_repair`) or `freeFormServiceItem` (custom `category` + `label.displayName`). Both accept an optional `price`.
 
 ```bash
-curl -X PUT https://zernio.com/api/v1/accounts/ACC/gmb-services \
+curl -X PATCH https://api.zernio.com/v2/accounts/ACC/locations/LOCATION_ID/services \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
   -d '{
     "serviceItems": [
       {
@@ -120,7 +118,7 @@ curl -X PUT https://zernio.com/api/v1/accounts/ACC/gmb-services \
   }'
 ```
 
-Individual service updates are not supported — always send the full desired list.
+Always send the full desired list.
 
 ## Food Menus
 
@@ -128,8 +126,8 @@ For restaurants / food businesses with menu support.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET    | `/v1/accounts/{accountId}/gmb-food-menus` | Full menu structure |
-| PUT    | `/v1/accounts/{accountId}/gmb-food-menus` | Replace menus (optional `updateMask`) |
+| GET    | `/v2/accounts/{accountId}/locations/{locationId}/food-menus` | Full menu structure |
+| PATCH  | `/v2/accounts/{accountId}/locations/{locationId}/food-menus` | `menus`; without `updateMask` Google replaces every menu |
 
 Menus have `labels[]` (localized display name), `sections[]`, and nested `items[]` with `price`, `dietaryRestriction[]` (`VEGETARIAN`, `VEGAN`, `GLUTEN_FREE`, ...), `allergen[]`, etc.
 
@@ -137,21 +135,23 @@ Menus have `labels[]` (localized display name), `sections[]`, and nested `items[
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET    | `/v1/accounts/{accountId}/gmb-media` | List photos / videos (`pageSize` max 100, `pageToken`) |
-| POST   | `/v1/accounts/{accountId}/gmb-media` | Upload from URL (`sourceUrl`, `mediaFormat`, `category`, `description`) |
-| DELETE | `/v1/accounts/{accountId}/gmb-media?mediaId=...` | Delete a media item |
+| GET    | `/v2/accounts/{accountId}/locations/{locationId}/media` | List photos / videos (cursor, `limit` max 100) |
+| POST   | `/v2/accounts/{accountId}/locations/{locationId}/media` | Upload from URL (`sourceUrl`, `mediaFormat`, `category`, `description`) |
+| DELETE | `/v2/accounts/{accountId}/locations/{locationId}/media/{mediaId}` | Delete a media item |
 
-**Categories** (where the photo appears): `COVER`, `PROFILE`, `LOGO`, `EXTERIOR`, `INTERIOR`, `FOOD_AND_DRINK`, `MENU`, `PRODUCT`, `TEAMS`, `ADDITIONAL`.
+**Categories** (where the photo appears): `COVER`, `PROFILE`, `LOGO`, `EXTERIOR`, `INTERIOR`, `PRODUCT`, `FOOD_AND_DRINK`, `MENU`, `COMMON_AREA`, `ROOMS`, `TEAMS`, `AT_WORK`, `ADDITIONAL`.
 
 ```bash
-curl -X POST https://zernio.com/api/v1/accounts/ACC/gmb-media \
+curl -X POST https://api.zernio.com/v2/accounts/ACC/locations/LOCATION_ID/media \
   -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
   -d '{
     "sourceUrl": "https://example.com/photos/interior.jpg",
     "mediaFormat": "PHOTO",
     "category": "INTERIOR",
     "description": "Dining area with outdoor seating"
   }'
+# -> { "id": "...", "format": "PHOTO", "category": "INTERIOR", "url": "...", "thumbnailUrl": "...", ... }
 ```
 
 ## Place Action Links
@@ -160,20 +160,20 @@ Booking / ordering / reservation buttons that appear on the listing.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET    | `/v1/accounts/{accountId}/gmb-place-actions` | List action links |
-| POST   | `/v1/accounts/{accountId}/gmb-place-actions` | Create (`uri` + `placeActionType`) |
-| PATCH  | `/v1/accounts/{accountId}/gmb-place-actions` | Update by resource `name` |
-| DELETE | `/v1/accounts/{accountId}/gmb-place-actions?name=...` | Delete |
+| GET    | `/v2/accounts/{accountId}/locations/{locationId}/place-actions` | List action links (cursor) |
+| POST   | `/v2/accounts/{accountId}/locations/{locationId}/place-actions` | Create (`uri` + `placeActionType`) |
+| PATCH  | `/v2/accounts/{accountId}/locations/{locationId}/place-actions/{placeActionId}` | Update `uri` / `placeActionType` |
+| DELETE | `/v2/accounts/{accountId}/locations/{locationId}/place-actions/{placeActionId}` | Delete |
 
 **Action types:** `APPOINTMENT`, `ONLINE_APPOINTMENT`, `DINING_RESERVATION`, `FOOD_ORDERING`, `FOOD_DELIVERY`, `FOOD_TAKEOUT`, `SHOP_ONLINE`.
 
 ```bash
-curl -X POST https://zernio.com/api/v1/accounts/ACC/gmb-place-actions \
+curl -X POST https://api.zernio.com/v2/accounts/ACC/locations/LOCATION_ID/place-actions \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
   -d '{"uri": "https://order.ubereats.com/joespizza", "placeActionType": "FOOD_ORDERING"}'
 ```
 
 ## Performance analytics
 
-For impressions, clicks, calls, direction requests, and top search keywords, see `analytics.md`:
-- `/v1/analytics/googlebusiness/performance`
-- `/v1/analytics/googlebusiness/search-keywords`
+For impressions, clicks, calls, direction requests, and top search keywords, see `analytics.md` (`/v2/metrics/...`).
