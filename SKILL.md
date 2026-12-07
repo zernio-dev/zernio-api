@@ -106,7 +106,9 @@ Read individual rule files for detailed documentation.
 
 ## Supported Platforms
 
-**Posting (18):** Instagram, TikTok, X, LinkedIn, Facebook, YouTube, Threads, Pinterest, Bluesky, Google Business, Snapchat, WhatsApp, Telegram, Discord, Slack, iMessage, LINE, WeChat
+**Posting (15):** Instagram, TikTok, X, LinkedIn, Facebook, YouTube, Threads, Pinterest, Bluesky, Google Business, Snapchat, WhatsApp, Telegram, Discord, Slack
+
+**Messaging only:** iMessage, LINE, WeChat
 
 **Ads (9):** Meta (Facebook + Instagram), Google Ads, TikTok Ads, LinkedIn Ads, Pinterest Ads, X Ads, Reddit Ads, OpenAI Ads, Microsoft Ads
 

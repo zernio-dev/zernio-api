@@ -176,7 +176,7 @@ curl "https://api.zernio.com/v2/ad-accounts/AD_ACCOUNT_ID/targeting/search?dimen
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
-Results share one shape across networks: `id`, `name`, `type`, and when the network reports them `path`, `audienceSize`, `countryCode`. `dimension`: `geo` (with `geoType` and `countryCode`; send only the place name in `q`), `interest`, `behavior`, `income`, `language`, plus network-specific ones (Meta `interestSuggestion`, `workPosition`; TikTok `interestKeyword`, `hashtag`; LinkedIn `industry`, `jobTitle`, `skill`...; Reddit `community`). A dimension the network cannot search answers 400. Pass the returned objects (`id` and `name`) into `targeting.interests` on boost/update, or `interests` on create.
+Results share one shape across networks: `id`, `name`, `type`, and when the network reports them `path`, `audienceSize`, `countryCode`. `dimension`: `geo` (with `geoType` and `countryCode`; send only the place name in `q`), `interest`, `behavior`, `income`, `language`, plus network-specific ones (Meta `interestSuggestion`, `workPosition`; TikTok `interestKeyword`, `hashtag`; LinkedIn `industry`, `jobTitle`, `skill`...; Reddit `community`). A dimension the network cannot search answers 400. Pass the returned objects (`id` and `name`) into `targeting.interests` on `PATCH /v2/ads/{adId}`, or `interests` on create. A boost `targeting` takes no interests (400 `unknown_field`); send boost interests in the network's own format inside `rawTargeting`.
 
 ## Custom Audiences
 

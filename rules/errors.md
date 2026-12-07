@@ -37,7 +37,7 @@ Every v2 error has the same body:
 | 401 | `missing_credentials` / `invalid_credentials` | No key, or an invalid key |
 | 403 | `insufficient_permissions`, `feature_not_available`, `ads_addon_required` | The key or plan cannot do this |
 | 404 | `post_not_found`, `account_not_found`, `profile_not_found`, `resource_not_found`, ... | Not found, or not visible to this key |
-| 409 | `invalid_resource_state` | The resource is in a state that forbids the action. Retrying unchanged never succeeds |
+| 400, 403, 409, 422 | `invalid_resource_state` | The resource is in a state that forbids the action (for example deleting a published post answers 400). Retrying unchanged never succeeds |
 | 409 | `duplicate_content` | Same content and media to the same account within 24 hours (`error.details.existingPostId` names the post when you can read it) |
 | 409 | `idempotency_conflict` | The first request with this `Idempotency-Key` is still running (`Retry-After` is sent) |
 | 409 | `reconnect_required` | The account must be reconnected |

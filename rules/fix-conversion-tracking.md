@@ -136,11 +136,6 @@ A network still `likely` means server-side delivery was not matched: recheck ste
 - `proxy.status` is `unsigned`: the proxy reaches Zernio without a valid signature. Set the current `proxy.secret` in the proxy and redeploy, then check again.
 - `proxy.status` is `unreachable`: the proxy is not deployed, or forwards another path. Open `https://<domain>/zt/z.js` to check.
 
-## If it fails
-
-- `proxy.status` is `unsigned`: the proxy reaches Zernio without a valid signature. Set the current `proxy.secret` in the proxy and redeploy, then check again.
-- `proxy.status` is `unreachable`: the proxy is not deployed, or forwards another path. Open `https://<domain>/zt/z.js` to check.
-
 ## What this does not do
 
 - It forwards the site's browser conversions server-side. Conversions that only your backend knows (renewals, offline sales, CRM stages) go to `createTrackingEvents` (`POST /v2/tracking/events`) with the same `eventId` the browser used; see https://docs.zernio.com/products/conversions-api.

@@ -61,7 +61,7 @@ await fetch('https://api.zernio.com/v2/posts', {
 
 `contentType` must be an image, video, audio, PDF or subtitle type (for example `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `video/mp4`, `video/quicktime`, `video/webm`, `application/pdf`, `audio/mpeg`).
 
-**Still on v1:** a single-request `multipart/form-data` upload (`POST https://zernio.com/api/v1/media/upload-direct`, max 25 MB) has no v2 equivalent yet. In v2, use the three-step flow above.
+The three-step flow above replaces v1 `POST /v1/media/upload-direct`; v2 has no single-request `multipart/form-data` upload.
 
 ## Validate Media
 

@@ -50,7 +50,7 @@ curl -X POST https://api.zernio.com/v2/webhooks \
 }
 ```
 
-Store `secret`: it is shown only in this answer. Optional fields: `isActive`, `customHeaders` (sent with every delivery), `disabledResourceGroups`, `profileIds` and `accountIds` (up to 50 each, deliver only their events). A webhook with no successful delivery for 3 days is turned off once it has 20 consecutive failed events or has been failing for 3 days.
+Store `secret`: it is shown only in this answer. Optional fields: `isActive`, `customHeaders` (sent with every delivery), `disabledResourceGroups`, `profileIds` and `accountIds` (up to 50 each, deliver only their events). A webhook is turned off only when it has had no successful delivery for 3 days and either 20 events in a row failed every retry or its failures have lasted 3 days. Any success keeps it on.
 
 ## Events (v2 webhooks)
 
