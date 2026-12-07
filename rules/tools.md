@@ -1,102 +1,57 @@
 # Tools API
 
-Media download and utility tools. Available to paid plans only.
-
-**Rate limits:** Build (50/day), Accelerate (500/day), Unlimited (unlimited)
-
-## Download Endpoints
+Validators run the same checks Zernio applies before publishing, without creating anything. In v2 they are sibling `/validations` operations.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/v1/tools/instagram/download` | Download Instagram media |
-| `GET` | `/v1/tools/tiktok/download` | Download TikTok video |
-| `GET` | `/v1/tools/twitter/download` | Download Twitter media |
-| `GET` | `/v1/tools/youtube/download` | Download YouTube video |
-| `GET` | `/v1/tools/linkedin/download` | Download LinkedIn media |
-| `GET` | `/v1/tools/facebook/download` | Download Facebook media |
-| `GET` | `/v1/tools/bluesky/download` | Download Bluesky media |
-
-## Download Example
-
-```bash
-curl "https://zernio.com/api/v1/tools/instagram/download?url=https://www.instagram.com/p/ABC123/" \
-  -H "Authorization: Bearer YOUR_API_KEY"
-```
-
-Response:
-
-```json
-{
-  "success": true,
-  "downloadUrl": "https://storage.zernio.com/downloads/abc123.mp4"
-}
-```
-
-## Utility Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/v1/tools/instagram/hashtag-checker` | Check hashtag restrictions |
-| `GET` | `/v1/tools/youtube/transcript` | Get YouTube video transcript |
-| `POST` | `/v1/tools/validate/post-length` | Check content length against platform limits |
-| `POST` | `/v1/tools/validate/post` | Dry-run platform validation for a prospective post |
-| `POST` | `/v1/tools/validate/media` | Check that a media URL meets platform requirements |
-| `POST` | `/v1/tools/validate/subreddit` | Validate that a subreddit accepts the intended post type |
+| `POST` | `/v2/posts/validations` | Dry run of a post per destination: platform rules, character counts, media reachability (replaces v1 `validate/post` and `validate/post-length`) |
+| `POST` | `/v2/media/validations` | Check a media URL: real type, format, size, dimensions, per-platform limits (replaces v1 `validate/media`) |
+| `POST` | `/v2/post-jobs/validations` | Check a CSV for a bulk import before `POST /v2/post-jobs` |
+| `POST` | `/v2/media/preparations` | Convert a file into a version a platform accepts (job; see `media.md`) |
 
 ## Validators
 
-Run the same checks Zernio applies internally, without actually publishing. Useful before letting a user schedule a post.
-
 ```bash
-# Character length vs platform limits
-curl -X POST https://zernio.com/api/v1/tools/validate/post-length \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -d '{"content": "long text...", "platforms": ["twitter", "bluesky"]}'
-
-# Full pre-publish dry run (platform-specific rules, missing required fields, etc.)
-curl -X POST https://zernio.com/api/v1/tools/validate/post \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -d '{"content": "...", "platforms": [{"platform":"instagram","accountId":"..."}], "mediaItems":[...]}'
-
-# Media checks (dimensions, duration, codec, file size)
-curl -X POST https://zernio.com/api/v1/tools/validate/media \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -d '{"url": "https://example.com/video.mp4", "platform": "instagram", "contentType": "reel"}'
-
-# Reddit: does the subreddit accept link/text/video posts and is a flair required
-curl -X POST https://zernio.com/api/v1/tools/validate/subreddit \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -d '{"accountId": "ACC", "subreddit": "socialmedia"}'
-```
-
-## Hashtag Checker
-
-```bash
-curl -X POST https://zernio.com/api/v1/tools/instagram/hashtag-checker \
+# Full pre-publish dry run: same body as POST /v2/posts
+curl -X POST https://api.zernio.com/v2/posts/validations \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"hashtags": ["travel", "photography", "banned123"]}'
+  -d '{
+    "content": "long text...",
+    "platforms": [
+      {"platform": "twitter", "accountId": "ACCOUNT_ID_X"},
+      {"platform": "bluesky", "accountId": "ACCOUNT_ID_BSKY"}
+    ]
+  }'
 ```
-
-Response:
 
 ```json
 {
-  "results": [
-    { "hashtag": "travel", "status": "safe" },
-    { "hashtag": "photography", "status": "safe" },
-    { "hashtag": "banned123", "status": "restricted", "reason": "Community guidelines" }
+  "valid": false,
+  "issues": [
+    { "severity": "error", "platform": "twitter", "code": "...", "message": "..." }
+  ],
+  "destinations": [
+    { "platform": "twitter", "accountId": "ACCOUNT_ID_X", "characters": { ... } }
   ]
 }
 ```
 
-Status values: `safe`, `restricted`, `banned`, `unknown`
-
-## YouTube Transcript
+- `valid` is false when any issue has `severity: error`; `warning` flags content near a limit or media Zernio could not fetch.
+- `destinations[].characters` gives the counted characters and the limit. X counts a URL as 23 characters and an emoji as 2; the limit is 280, or 25,000 with X Premium (280 again with a poll).
+- Every `accountId` must be in the key's scope (`404 account_not_found` otherwise).
 
 ```bash
-curl "https://zernio.com/api/v1/tools/youtube/transcript?url=https://youtube.com/watch?v=dQw4w9WgXcQ" \
-  -H "Authorization: Bearer YOUR_API_KEY"
+# Media checks
+curl -X POST https://api.zernio.com/v2/media/validations \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com/video.mp4"}'
 ```
 
-Returns timestamped transcript of the video.
+A failed media check still answers `200`, with `valid: false` and `code` `MEDIA_UNDECODABLE`, `MEDIA_URL_UNREACHABLE` or `MEDIA_URL_NOT_ALLOWED`.
+
+## Removed
+
+- The v1 download tools (`/v1/tools/{platform}/download`), the Instagram hashtag checker and the YouTube transcript tool are no longer offered, on v1 or v2.
+- The subreddit validator (`/v1/tools/validate/subreddit`) has no v2 operation: organic Reddit is unavailable.
