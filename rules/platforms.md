@@ -2,57 +2,69 @@
 
 ## Supported Platforms
 
-| Platform | OAuth | Features |
-|----------|-------|----------|
-| Twitter/X | Yes | Posts, threads, images, videos |
-| Instagram | Yes | Feed, Stories, Reels, Carousels |
-| Facebook | Yes | Pages, Reels, Stories |
-| LinkedIn | Yes | Posts, images, videos, documents |
-| TikTok | Yes | Videos with privacy controls |
-| YouTube | Yes | Videos, Shorts |
-| Pinterest | Yes | Pins with images/videos |
-| Reddit | Yes | Posts with subreddit targeting |
-| Bluesky | App password | Posts, images, videos |
-| Threads | Yes | Posts, images, videos |
-| Google Business | Yes | Updates, photos, offers |
-| Telegram | Bot token | Messages, images, videos |
-| Snapchat | Yes | Stories, Spotlight |
-| Discord | Yes | Webhook posts, embeds, polls, forum threads, announcements |
+`POST /v2/posts` publishes to these 15 platforms (the `platform` value of each destination is in brackets):
 
-## Platform-Specific Data
+| Platform | Connect with | Features |
+|----------|--------------|----------|
+| X (`twitter`) | OAuth | Posts, threads, polls, quotes, replies, Articles, images, videos |
+| Instagram (`instagram`) | OAuth | Feed, Stories, Reels, carousels, trial Reels |
+| Facebook (`facebook`) | OAuth | Page posts, Reels, Stories, link carousels |
+| LinkedIn (`linkedin`) | OAuth | Posts, images, videos, PDF documents, polls, reshares |
+| TikTok (`tiktok`) | OAuth | Videos and photo posts with privacy controls |
+| YouTube (`youtube`) | OAuth | Videos, Shorts |
+| Pinterest (`pinterest`) | OAuth | Pins with images or videos |
+| Bluesky (`bluesky`) | App password | Posts, threads, images, videos |
+| Threads (`threads`) | OAuth | Posts, threads, images, videos |
+| Google Business (`googlebusiness`) | OAuth | Updates, events, offers |
+| Telegram (`telegram`) | Zernio bot in your channel or group | Messages, images, videos |
+| Snapchat (`snapchat`) | OAuth (closed beta, gated behind approval) | Stories, saved Stories, Spotlight |
+| WhatsApp (`whatsapp`) | OAuth or credentials | Text and media posts |
+| Discord (`discord`) | OAuth | Channel posts, embeds, polls, forum threads, announcements |
+| Slack (`slack`) | OAuth | Channel posts, thread replies |
 
-Platform-specific data goes inside each platform entry in the `platforms` array:
+Publishing to Reddit is no longer available (Reddit Ads is not affected). iMessage, LINE and WeChat are messaging channels: use the inbox and broadcasts, not `POST /v2/posts`.
+
+## Platform Options
+
+Each destination in `platforms` takes `platform`, `accountId`, and optionally `customContent`, `customMedia`, `scheduledFor` and `platformOptions`. v1's `platformSpecificData` is refused in v2: use `platformOptions`. An unknown option answers `400` naming it.
 
 ```json
 {
   "platforms": [
     {
       "platform": "instagram",
-      "accountId": "acc_123",
-      "platformSpecificData": { ... }
+      "accountId": "ACCOUNT_ID",
+      "platformOptions": { "firstComment": "First!" }
     }
   ]
 }
 ```
 
-### Twitter/X
+### X (`twitter`)
 
 ```json
 {
-  "platformSpecificData": {
+  "platformOptions": {
     "threadItems": [
+      { "content": "First tweet" },
       { "content": "Second tweet" },
-      { "content": "Third tweet", "mediaItems": [{ "type": "image", "url": "..." }] }
+      { "content": "Third tweet", "mediaItems": [{ "type": "image", "url": "https://..." }] }
     ]
   }
 }
 ```
 
-### Instagram
+- `threadItems`: the complete thread in order, including the first post as item 0. When set, the top-level `content` is not published.
+- `poll`: `{ "options": ["A", "B"], "durationMinutes": 1440 }` (2 to 4 options, 5 to 10080 minutes). Not with media or `threadItems`.
+- `replyToTweetId`, `quoteTweetId` (not with media or poll), `replySettings` (`following`, `mentionedUsers`, `subscribers`, `verified`).
+- `article`: a long-form X Article (`title`, `content_state`, optional `mode` `publish` or `draft`, `cover`). Not with media or other tweet options.
+- `longVideo`, `geoRestriction` (`{ "countries": ["US"] }`), `paidPartnership`, `madeWithAi`, `sensitiveMedia` (`adultContent`, `graphicViolence`, `other`), `mediaTaggedUsers` (up to 10 usernames, photos only).
+
+### Instagram (`instagram`)
 
 ```json
 {
-  "platformSpecificData": {
+  "platformOptions": {
     "contentType": "story",
     "firstComment": "First comment!",
     "collaborators": ["username"],
@@ -65,50 +77,42 @@ Platform-specific data goes inside each platform entry in the `platforms` array:
 }
 ```
 
-- `contentType: "story"` publishes as a Story. Default posts become Reels or feed based on media.
-- `trialParams` for Trial Reels (non-followers first): `MANUAL` or `SS_PERFORMANCE` (auto-graduate)
-- `audioName` sets custom label for original audio in Reels
-- `thumbOffset` selects thumbnail frame (milliseconds from start)
+- `contentType: "story"` publishes a Story. Leave it out for a feed post, carousel or Reel: the media decides.
+- `trialParams.graduationStrategy`: `MANUAL` or `SS_PERFORMANCE` (trial Reels, shown to non-followers first).
+- `audioName` renames the original audio of a Reel (once). `thumbOffset` (ms) or `thumbnailUrl` sets the Reel cover.
+- `collaborators` (up to 3), `userTags` (`username`, `x`, `y`, `mediaIndex`), `productTags` (`productId`, `x`, `y`, `mediaIndex`).
+- Also: `audioConfiguration` (`audioId`, `audioVolume`, `videoVolume`), `muteAudio`, `isAiGenerated`, `isPaidPartnership`, `brandedContentSponsors` (up to 2), `commentsEnabled`, `locationId`.
 
-### TikTok
+### TikTok (`tiktok`)
 
 ```json
 {
-  "platformSpecificData": {
+  "platformOptions": {
     "privacyLevel": "PUBLIC_TO_EVERYONE",
     "allowComment": true,
     "allowDuet": true,
     "allowStitch": true,
     "contentPreviewConfirmed": true,
     "expressConsentGiven": true,
-    "draft": false,
     "commercialContentType": "none",
     "videoMadeWithAi": false,
-    "videoCoverTimestampMs": 1000,
-    "photoCoverIndex": 0,
-    "autoAddMusic": false,
-    "description": "Extended description for photo posts (max 4000 chars)"
+    "videoCoverTimestampMs": 1000
   }
 }
 ```
 
-**Required fields:**
-- `contentPreviewConfirmed` and `expressConsentGiven` must be `true`
-- `allowDuet`, `allowStitch` required for videos; `allowComment` for all
+- `privacyLevel`: one of the values TikTok returns for the account (for example `PUBLIC_TO_EVERYONE`, `SELF_ONLY`).
+- `draft: true` sends the post to the TikTok Creator Inbox instead of publishing.
+- `commercialContentType`: `none`, `brand_organic` (your own brand) or `brand_content` (paid partnership, cannot be `SELF_ONLY`). `brandPartnerPromote` and `isBrandOrganicPost` disclose both at once.
+- Covers: `videoCoverTimestampMs` (default 1000), `thumbnailUrl`, `photoCoverIndex`.
+- Photo posts: `description` (up to 4,000 characters, since photo titles are cut to 90), `autoAddMusic`.
+- Business app accounts: `musicSoundInfo` (`musicSoundId`, `musicSoundVolume`, `musicSoundStart`, `musicSoundEnd`), `videoOriginalSoundVolume`, `locationId` with `locationName`, `isAdsOnly`.
 
-**Optional fields:**
-- `draft: true` sends to Creator Inbox instead of publishing
-- `commercialContentType`: `none`, `brand_organic`, `brand_content`
-- `brandPartnerPromote`: Whether the post promotes a brand partner
-- `isBrandOrganicPost`: Whether the post is a brand organic post
-- `mediaType`: `video` or `photo` (auto-detected from media)
-- `description` for photo posts when content exceeds 90 chars
-
-### YouTube
+### YouTube (`youtube`)
 
 ```json
 {
-  "platformSpecificData": {
+  "platformOptions": {
     "title": "Video Title",
     "visibility": "public",
     "firstComment": "Check out my other videos!",
@@ -117,138 +121,30 @@ Platform-specific data goes inside each platform entry in the `platforms` array:
 }
 ```
 
-- `visibility`: `public`, `private`, `unlisted`
-- `firstComment`: Optional comment posted after upload (max 10,000 chars)
-- `containsSyntheticMedia`: Set `true` for AI-generated content disclosure
-- Videos ≤3 min auto-detected as Shorts; >3 min as regular videos
-- Use top-level `tags` array for video tags (≤500 chars total)
+- `title` (cut to 100 characters, defaults to the first line of the content). The description comes from the content or `customContent`.
+- `visibility`: `public`, `private`, `unlisted`.
+- Also: `madeForKids`, `notifySubscribers`, `categoryId` (default `22`), `playlistId`, `tags` (replaces the post's tags), `thumbnailUrl`, `defaultLanguage`, `defaultAudioLanguage`.
 
-### Reddit
+### LinkedIn (`linkedin`)
 
 ```json
 {
-  "platformSpecificData": {
-    "subreddit": "socialmedia",
-    "title": "Post title (defaults to first line of content, max 300 chars)",
-    "flairId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-    "url": "https://example.com",
-    "forceSelf": false,
-    "nativeVideo": true,
-    "videogif": false,
-    "videoPosterUrl": "https://example.com/poster.jpg"
-  }
-}
-```
-
-- Posts are **link** (with `url`/media), **native video** (via `nativeVideo`), or **self** (text-only).
-- `subreddit`: without `r/` prefix. Defaults to the account's configured subreddit. List available with `GET /v1/accounts/{id}/reddit-subreddits`.
-- `flairId`: required by some subreddits. List with `GET /v1/accounts/{id}/reddit-flairs?subreddit=name`.
-- `nativeVideo` (default `true` when media is a video) uploads to Reddit's CDN and submits with `kind=video`, rendering as an embedded player. Reddit transcodes server-side (1080p / 30 fps cap). Set `false` to fall back to a legacy link post. If the subreddit blocks video, falls back automatically.
-- `videogif: true` submits as a silent looping videogif (`kind=videogif`).
-- `videoPosterUrl`: optional thumbnail for native video. If omitted, Reddit extracts the first frame.
-- `forceSelf: true` creates a text/self post even when a URL or media is provided.
-
-### Discord
-
-```json
-{
-  "platformSpecificData": {
-    "channelId": "1234567890123456789",
-    "embeds": [
-      {
-        "title": "Release v2.0",
-        "description": "Ships today \ud83d\ude80",
-        "color": 5814783,
-        "fields": [
-          { "name": "Platform", "value": "All", "inline": true }
-        ]
-      }
-    ],
-    "poll": {
-      "question": { "text": "Favorite feature?" },
-      "answers": [
-        { "poll_media": { "text": "Threads" } },
-        { "poll_media": { "text": "Polls" } }
-      ],
-      "duration": 24,
-      "allow_multiselect": false
-    },
-    "tts": false,
-    "webhookUsername": "My Brand",
-    "webhookAvatarUrl": "https://example.com/logo.png",
-    "crosspost": true,
-    "forumThreadName": "Weekly update",
-    "forumAppliedTags": ["1111111111111111111"],
-    "threadFromMessage": {
-      "name": "Discussion",
-      "autoArchiveDuration": 1440
-    }
-  }
-}
-```
-
-- `channelId` (**required**): target channel snowflake. Use `GET /v1/accounts/{id}/discord-channels` to list available channels.
-- **Text limit:** 2,000 characters. Attachments: images (JPEG, PNG, GIF, WebP), videos (MP4), documents, up to 10 files, 25 MB each.
-- `embeds[]`: up to 10 rich embed objects (combined max 6,000 chars). Each supports `title` (256), `description` (4,096), `url`, `color` (decimal integer — convert from hex), `image.url`, `thumbnail.url`, `footer.text` (2,048) / `icon_url`, `author.name` (256) / `url` / `icon_url`, and up to 25 `fields` (`name` 256, `value` 1,024, optional `inline`).
-- `poll`: native Discord poll. Max 10 answers, duration 1-768 hours (default 24). **Cannot** be combined with media attachments.
-- `webhookUsername` / `webhookAvatarUrl`: override the default webhook identity for this post. Defaults come from account-level settings (see `PATCH /v1/accounts/{id}/discord-settings`).
-- `tts: true`: text-to-speech.
-- `crosspost: true`: auto-crosspost to every server following this announcement channel (channel type 5). No-op on regular text channels.
-- `forumThreadName`: **required** when posting to a forum channel (type 15). `forumAppliedTags[]`: up to 5 tag snowflake IDs.
-- `threadFromMessage`: creates a follow-up thread under the published message. `autoArchiveDuration` minutes: `60`, `1440`, `4320`, `10080`. `rateLimitPerUser` seconds: 0-21600.
-
-### Pinterest
-
-```json
-{
-  "platformSpecificData": {
-    "title": "Pin Title",
-    "boardId": "board_123",
-    "link": "https://example.com",
-    "coverImageUrl": "https://example.com/cover.jpg",
-    "coverImageKeyFrameTime": 5
-  }
-}
-```
-
-- `title`: Pin title (max 100 chars, defaults to first line of content)
-- `boardId`: Target board (uses first available if omitted)
-- `coverImageUrl`: Optional cover image for video pins
-- `coverImageKeyFrameTime`: Key frame time in seconds for video cover
-
-### Google Business
-
-```json
-{
-  "platformSpecificData": {
-    "callToAction": {
-      "type": "LEARN_MORE",
-      "url": "https://example.com"
-    }
-  }
-}
-```
-
-Action types: `BOOK`, `ORDER`, `SHOP`, `LEARN_MORE`, `SIGN_UP`, `CALL`
-
-### LinkedIn
-
-```json
-{
-  "platformSpecificData": {
+  "platformOptions": {
     "firstComment": "First comment on the post",
     "disableLinkPreview": false
   }
 }
 ```
 
-Supports up to 20 images, single PDF documents (max 100MB), and link previews for URLs.
+- `organizationUrn` posts as an organization (`urn:li:organization:123`). Without it the account's default is used.
+- `documentTitle` (PDF posts), `reshareUrl` (reshare a LinkedIn post with your text, not with media), `poll` (`question`, 2 to 4 `options`, `duration` `ONE_DAY`, `THREE_DAYS`, `SEVEN_DAYS`, `FOURTEEN_DAYS`).
+- `audience` (organization pages only: `countries`, `geoLocations`, `industries`, `jobFunctions`, `seniorities`, `staffCountRanges`, ...), `geoRestriction`.
 
-### Facebook
+### Facebook (`facebook`)
 
 ```json
 {
-  "platformSpecificData": {
+  "platformOptions": {
     "contentType": "story",
     "firstComment": "First comment!",
     "pageId": "123456789"
@@ -256,28 +152,66 @@ Supports up to 20 images, single PDF documents (max 100MB), and link previews fo
 }
 ```
 
-Set `contentType: "story"` to publish as a Facebook Page Story (24-hour ephemeral). Supports up to 10 images for feed posts.
+- `contentType`: `story` (Page Story, 24 hours, one media item) or `reel` (one vertical video, `title` optional). Leave it out for a feed post.
+- `carouselCards` (`link`, `name`, `description`, one image per card in `mediaItems`) and `carouselLink` publish a multi-link carousel.
+- Also: `draft`, `albumId`, `collaborators` (Reels, Page IDs), `geoRestriction`, `isAiGenerated`, `textFormatPresetId`.
 
-### Threads
+### Threads (`threads`)
 
 ```json
 {
-  "platformSpecificData": {
+  "platformOptions": {
     "threadItems": [
+      { "content": "First post" },
       { "content": "Second post in thread" },
-      { "content": "Third post", "mediaItems": [{ "type": "image", "url": "..." }] }
+      { "content": "Third post", "mediaItems": [{ "type": "image", "url": "https://..." }] }
     ]
   }
 }
 ```
 
-Creates reply chains (Threads equivalent of Twitter threads). Supports up to 10 images per carousel.
+`threadItems` includes the first post as item 0. Also: `topicTag`, `firstComment`, `isAiGenerated`.
 
-### Telegram
+### Bluesky (`bluesky`)
+
+`threadItems` (same shape as X and Threads) and `langs` (1 to 3 BCP 47 codes).
+
+### Pinterest (`pinterest`)
 
 ```json
 {
-  "platformSpecificData": {
+  "platformOptions": {
+    "title": "Pin Title",
+    "boardId": "1234567890",
+    "link": "https://example.com",
+    "thumbnailUrl": "https://example.com/cover.jpg"
+  }
+}
+```
+
+- `title`: cut to 100 characters, defaults to the first line of the content.
+- `boardId`: the numeric board id, not the name. Without it the account's default board, then its first board, is used. `boardSectionId` needs `boardId`.
+- Video Pins: `thumbnailUrl`, or `coverImageKeyFrameTime` (seconds). Also `isAiGenerated`.
+
+### Google Business (`googlebusiness`)
+
+```json
+{
+  "platformOptions": {
+    "callToAction": { "type": "LEARN_MORE", "url": "https://example.com" }
+  }
+}
+```
+
+- `callToAction.type`: `LEARN_MORE`, `BOOK`, `ORDER`, `SHOP`, `SIGN_UP`, `CALL` (`url` required except for `CALL`).
+- `topicType`: `STANDARD` (default), `EVENT`, `OFFER`, `ALERT`. `EVENT` and `OFFER` need `event` (`title`, `schedule` with `startDate` and `endDate`); `OFFER` also takes `offer` (`couponCode`, `redeemOnlineUrl`, `termsConditions`).
+- `locationId` (for example `locations/123456789`), `languageCode`.
+
+### Telegram (`telegram`)
+
+```json
+{
+  "platformOptions": {
     "parseMode": "HTML",
     "disableWebPagePreview": false,
     "disableNotification": false,
@@ -286,19 +220,54 @@ Creates reply chains (Threads equivalent of Twitter threads). Supports up to 10 
 }
 ```
 
-Parse modes: `HTML`, `Markdown`, `MarkdownV2`. Supports up to 10 images or videos in albums. Max 4096 chars for text-only, 1024 for media captions.
+`parseMode`: `HTML` (default), `Markdown`, `MarkdownV2`. `messageThreadId` posts into a forum topic. Max 4,096 characters for text, 1,024 for a media caption.
 
-### Snapchat
+### Snapchat (`snapchat`)
+
+`contentType`: `story` (24 hours, default), `saved_story` (stays on the Public Profile, title up to 45 characters) or `spotlight`.
+
+### Discord (`discord`)
+
+A Discord account posts to its channel: pick the channel by `accountId` (each channel picked on `POST /v2/connections/{connectionId}/complete` becomes its own account, see [connect.md](connect.md)), or move an account to another channel of the server with `PATCH /v2/accounts/{accountId}/destinations/default` (list them with `GET /v2/accounts/{accountId}/destinations`). There is no `channelId` option.
 
 ```json
 {
-  "platformSpecificData": {
-    "contentType": "story"
+  "platformOptions": {
+    "embeds": [
+      {
+        "title": "Release v2.0",
+        "description": "Ships today",
+        "color": 5814783,
+        "fields": [{ "name": "Platform", "value": "All", "inline": true }]
+      }
+    ],
+    "poll": {
+      "question": { "text": "Favorite feature?" },
+      "answers": [
+        { "pollMedia": { "text": "Threads" } },
+        { "pollMedia": { "text": "Polls" } }
+      ],
+      "duration": 24,
+      "allowMultiselect": false
+    },
+    "webhookUsername": "My Brand",
+    "webhookAvatarUrl": "https://example.com/logo.png",
+    "crosspost": true,
+    "threadFromMessage": { "name": "Discussion", "autoArchiveDuration": 1440 }
   }
 }
 ```
 
-Content types:
-- `story` - Ephemeral (24 hours), no text caption
-- `saved_story` - Permanent on Public Profile, title max 45 chars
-- `spotlight` - Video for entertainment feed, description max 160 chars
+- `embeds`: up to 10, 6,000 characters in total (`title`, `description`, `url`, `timestamp`, `color` as a decimal integer, `image.url`, `thumbnail.url`, `footer.text`/`iconUrl`, `author.name`/`url`/`iconUrl`, `fields`).
+- `poll`: 1 to 10 answers, `duration` in hours (default 24). Not with media.
+- `forumThreadName` is required on a forum channel; `forumAppliedTags` up to 5 tag ids.
+- `threadFromMessage.autoArchiveDuration`: `60`, `1440`, `4320` or `10080` minutes; `rateLimitPerUser` 0 to 21600 seconds.
+- `crosspost` (announcement channels), `tts`, `webhookUsername`, `webhookAvatarUrl` (defaults come from the account settings, `PATCH /v2/accounts/{accountId}/settings`).
+
+### Slack (`slack`)
+
+`threadTs` (reply in a thread), `unfurlLinks`, `unfurlMedia`, `username`, `iconUrl`.
+
+### WhatsApp (`whatsapp`)
+
+No platform options.

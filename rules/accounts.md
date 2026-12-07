@@ -4,95 +4,151 @@
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/v1/accounts` | List accounts |
-| `PUT` | `/v1/accounts/{accountId}` | Update account |
-| `DELETE` | `/v1/accounts/{accountId}` | Disconnect account |
-| `GET` | `/v1/accounts/health` | Check all accounts health |
-| `GET` | `/v1/accounts/{accountId}/health` | Check specific account health |
-| `GET` | `/v1/accounts/follower-stats` | Get follower statistics |
+| `GET` | `/v2/accounts` | List accounts (cursor) |
+| `GET` | `/v2/accounts/{accountId}` | Get account |
+| `PATCH` | `/v2/accounts/{accountId}` | Update display name, username override, `xCapabilities`, `metaAdsSyncEnabled` |
+| `DELETE` | `/v2/accounts/{accountId}` | Disconnect account (job, `Idempotency-Key` required, `purge=true` skips the grace window) |
+| `GET` | `/v2/account-health` | Stored health of all accounts (cursor) |
+| `GET` | `/v2/accounts/{accountId}/health` | Health of one account |
+| `POST` | `/v2/accounts/{accountId}/health-checks` | Check one account live at its platform |
+| `GET` | `/v2/metrics/accounts` | Follower and account metrics (see `analytics.md`) |
 
 ## Platform-Specific Account Endpoints
 
-Per-account helpers for managing platform configuration, fetching platform-specific lists, and looking up data you need at post time.
-
-### Facebook / LinkedIn / Pinterest / YouTube / GMB / Reddit / Discord
-
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `PUT` | `/v1/accounts/{accountId}/facebook-page` | Change the selected Facebook Page |
-| `GET` | `/v1/accounts/{accountId}/linkedin-organizations` | List LinkedIn organizations the user admins |
-| `PUT` | `/v1/accounts/{accountId}/linkedin-organization` | Switch between personal and organization mode |
-| `GET` | `/v1/accounts/{accountId}/linkedin-mentions` | Resolve person/org URNs for LinkedIn mentions |
-| `GET` | `/v1/accounts/{accountId}/linkedin-aggregate-analytics` | LinkedIn account analytics (see `analytics.md`) |
-| `GET` | `/v1/accounts/{accountId}/linkedin-post-analytics` | LinkedIn post analytics |
-| `GET` | `/v1/accounts/{accountId}/linkedin-post-reactions` | LinkedIn post reactions breakdown |
-| `GET` | `/v1/accounts/{accountId}/pinterest-boards` | List Pinterest boards |
-| `PUT` | `/v1/accounts/{accountId}/pinterest-boards` | Set default Pinterest board |
-| `GET` | `/v1/accounts/{accountId}/youtube-playlists` | List YouTube playlists (for adding published videos) |
-| `GET` | `/v1/accounts/{accountId}/gmb-locations` | List GBP locations for the connected account |
-| `GET` | `/v1/accounts/{accountId}/gmb-reviews` | Google Business reviews (see `gmb.md` for the full GBP surface) |
-| `GET` | `/v1/accounts/{accountId}/reddit-subreddits` | List user's subreddits |
-| `PUT` | `/v1/accounts/{accountId}/reddit-subreddits` | Set default subreddit |
-| `GET` | `/v1/accounts/{accountId}/reddit-flairs?subreddit=...` | List flairs available in a subreddit |
-| `GET` | `/v1/accounts/{accountId}/tiktok/creator-info` | TikTok Creator Info (privacy levels, duet/stitch permissions, max duration) — required before posting |
-| `GET` | `/v1/accounts/{accountId}/discord-settings` | Get Discord webhook identity + connected channel |
-| `PATCH` | `/v1/accounts/{accountId}/discord-settings` | Update webhook identity or switch to a different channel in the same guild |
-| `GET` | `/v1/accounts/{accountId}/discord-channels` | List available Discord text / announcement / forum channels |
-| `GET` | `/v1/accounts/{accountId}/conversion-destinations` | List Meta pixels / Google conversion actions available for the Conversions API (see `ads.md`) |
+| `GET` | `/v2/accounts/{accountId}/destinations` | Where the account can publish: Facebook Pages, Google Business locations, Pinterest boards, LinkedIn organizations (plus `personal`), YouTube playlists, Discord channels. `refresh=true` re-reads Facebook and LinkedIn; `search` filters Google Business locations |
+| `PATCH` | `/v2/accounts/{accountId}/destinations/default` | Pick the default destination: Facebook Page, Google Business location (with `googleAccountId`), LinkedIn organization or `personal`, Pinterest board, Discord channel |
+| `GET` | `/v2/accounts/{accountId}/publishing-limits` | Instagram publishing quota, or TikTok creator info (privacy levels, limits, commercial options; `mediaType=photo` for photo posts) |
+| `GET` | `/v2/accounts/{accountId}/settings` | Stored settings (Discord and Slack identity, Bluesky languages, Stripe, Paddle, Whop, Chargebee, Salesforce, HubSpot, LeadConnector, Shopify, WordPress) |
+| `PATCH` | `/v2/accounts/{accountId}/settings` | Change them (`platform` must match the account) |
+| `GET` | `/v2/accounts/{accountId}/profile-lookups` | Look up a profile: LinkedIn mention URNs, Instagram business discovery |
+| `GET` | `/v2/accounts/{accountId}/posts/{postId}/reactions` | Reactions of a Facebook or LinkedIn post |
+| `GET` | `/v2/reviews?accountId=...` | Google Business reviews (see `gmb.md`) |
+| `GET` | `/v2/tracking/destinations` | Conversion destinations (Meta pixels, Google conversion actions, ...; see `ads.md`) |
 
-### TikTok Creator Info
-
-TikTok requires fetching creator-specific settings before posting — use this to populate `platformSpecificData` correctly (allowed privacy levels, whether the creator disabled duet/stitch, max video duration).
+### Destinations (pages, boards, organizations, locations, channels)
 
 ```bash
-curl "https://zernio.com/api/v1/accounts/ACCOUNT_ID/tiktok/creator-info" \
+curl "https://api.zernio.com/v2/accounts/ACCOUNT_ID/destinations" \
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
-### Discord
+```json
+{
+  "data": [
+    { "kind": "board", "id": "1234567890", "name": "Recipes", "isDefault": true },
+    { "kind": "board", "id": "1234567891", "name": "Travel", "isDefault": false }
+  ],
+  "pagination": { "nextCursor": null, "hasMore": false }
+}
+```
+
+`kind` is `page`, `location`, `board`, `organization`, `member` (LinkedIn `id: "personal"`), `playlist` or `channel` (Discord, with `type` 0 text, 5 announcement, 15 forum). Set the default:
 
 ```bash
-# Current identity + channel
-curl "https://zernio.com/api/v1/accounts/ACCOUNT_ID/discord-settings" \
-  -H "Authorization: Bearer YOUR_API_KEY"
-
-# Change webhook display name / avatar (account-level defaults)
-curl -X PATCH https://zernio.com/api/v1/accounts/ACCOUNT_ID/discord-settings \
+curl -X PATCH "https://api.zernio.com/v2/accounts/ACCOUNT_ID/destinations/default" \
   -H "Authorization: Bearer YOUR_API_KEY" \
-  -d '{"accountId": "ACCOUNT_ID", "webhookUsername": "My Brand", "webhookAvatarUrl": "https://example.com/logo.png"}'
+  -H "Content-Type: application/json" \
+  -d '{"id": "1234567891"}'
+# -> { "id": "1234567891", "name": "Travel" }
+```
 
-# Switch connected channel (same guild)
-curl -X PATCH https://zernio.com/api/v1/accounts/ACCOUNT_ID/discord-settings \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -d '{"accountId": "ACCOUNT_ID", "channelId": "9999999999999999999"}'
+Facebook, Google Business, LinkedIn and Discord accounts take the new destination as their identity (name, picture, platform id). Pinterest keeps it as the fallback board. YouTube has no default.
 
-# List channels to pick from
-curl "https://zernio.com/api/v1/accounts/ACCOUNT_ID/discord-channels" \
+### TikTok Creator Info / Instagram Quota
+
+Read TikTok's creator settings before posting, to fill `platformOptions` (allowed privacy levels, whether duet or stitch is off, longest video):
+
+```bash
+curl "https://api.zernio.com/v2/accounts/ACCOUNT_ID/publishing-limits" \
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
-`webhookUsername` must be 1-80 chars and cannot contain "clyde" or "discord". Channel type must be text (0), announcement (5), or forum (15).
+On an Instagram account the same call returns the 24-hour publishing quota (`quotaUsage`, `quotaTotal`).
+
+### Discord / Slack Identity
+
+```bash
+# Current settings
+curl "https://api.zernio.com/v2/accounts/ACCOUNT_ID/settings" \
+  -H "Authorization: Bearer YOUR_API_KEY"
+
+# Change the default webhook display name / avatar
+curl -X PATCH "https://api.zernio.com/v2/accounts/ACCOUNT_ID/settings" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"platform": "discord", "webhookUsername": "My Brand", "webhookAvatarUrl": "https://example.com/logo.png"}'
+
+# Move the account to another channel of the same server: pick one from /destinations
+curl -X PATCH "https://api.zernio.com/v2/accounts/ACCOUNT_ID/destinations/default" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"id": "9999999999999999999"}'
+```
+
+A post can still override the identity with `platformOptions.webhookUsername` / `webhookAvatarUrl`.
 
 ### Chat config
 
-Per-account configuration for bot-like surfaces (Facebook Messenger persistent menu, Instagram ice breakers, Telegram commands) lives in `inbox.md` — see the "Chat config" section.
+Per-account configuration for bot-like surfaces (Facebook Messenger persistent menu, Instagram ice breakers, Telegram commands) lives in `inbox.md`.
 
 ## List Accounts
 
 ```bash
-curl "https://zernio.com/api/v1/accounts?profileId=PROFILE_ID" \
+curl "https://api.zernio.com/v2/accounts?profileId=PROFILE_ID&limit=50" \
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
+
+```json
+{
+  "data": [
+    {
+      "id": "ACCOUNT_ID",
+      "platform": "instagram",
+      "profileId": "PROFILE_ID",
+      "platformUserId": "17841400000000000",
+      "username": "mybrand",
+      "displayName": "My Brand",
+      "profilePicture": "https://...",
+      "profileUrl": "https://instagram.com/mybrand",
+      "status": "connected",
+      "platformStatus": "active",
+      "parentAccountId": null,
+      "createdAt": "2026-11-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "pagination": { "nextCursor": null, "hasMore": false }
+}
+```
+
+Filters: `profileId`, `platform`, `status` (`connected` or `disconnected`, only with `profileId`), `includeOverLimit=true`. `include=metadata,adsStatus,inboundActivity,capabilities` adds those fields.
 
 ## Account Health Check
 
 ```bash
-curl "https://zernio.com/api/v1/accounts/health" \
+curl "https://api.zernio.com/v2/account-health?include=summary" \
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
-Response indicates if tokens are valid or need reconnection.
+Each item has `status` (`healthy`, `warning`, `error`), `needsReconnect`, `canPost`, `canFetchAnalytics`, `tokenValid`, `tokenExpiresAt` and `issues`. Nothing is read live; `POST /v2/accounts/{accountId}/health-checks` checks one account at its platform now. An account the platform restricted or banned is `error` with `needsReconnect: false` (reconnecting does not lift it).
+
+## Disconnect an Account
+
+```bash
+curl -X DELETE "https://api.zernio.com/v2/accounts/ACCOUNT_ID" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Idempotency-Key: $(uuidgen)"
+# -> 202 with an account_disconnect job; result.gracePeriodEndsAt
+```
+
+The account is kept for a grace window (1 hour in general, longer for WhatsApp numbers). Reconnecting it within the window restores the same `accountId` and its scheduled posts.
 
 ## Account Groups
 
-See `account-groups.md` for the full surface (list / create / update / delete).
+See `account-groups.md`.
+
+## Not in v2
+
+Reddit subreddit and flair helpers (`/v1/accounts/{accountId}/reddit-subreddits`, `/v1/accounts/{accountId}/reddit-flairs`) have no v2 operation: organic Reddit is unavailable (v1 answers `503 PLATFORM_DISABLED`).

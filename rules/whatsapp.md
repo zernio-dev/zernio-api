@@ -1,30 +1,34 @@
 # WhatsApp Business
 
-WhatsApp-specific endpoints for the Business Cloud API: message templates, Flows, business profile, phone number lifecycle, and group chats. Everyday messaging goes through the unified inbox — see `inbox.md`.
+WhatsApp-specific endpoints for the Business Cloud API: message templates, Flows, business profile, phone numbers, and group chats. Everyday messaging goes through `POST /v2/messages` (see `inbox.md`).
 
-All endpoints require `accountId` (the WhatsApp social account ID) unless noted otherwise.
+In v2 the WhatsApp account is in the path: `/v2/channels/whatsapp/{accountId}/...`.
 
 ## Templates
 
-WhatsApp requires pre-approved templates for any message sent outside the 24h customer-service window. Templates are fetched directly from the WhatsApp Cloud API.
+WhatsApp requires pre-approved templates for any message sent outside the 24h customer-service window. Templates are read live from the WhatsApp Cloud API.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET    | `/v1/whatsapp/templates?accountId=...` | List templates |
-| POST   | `/v1/whatsapp/templates` | Create template (custom or from library) |
-| GET    | `/v1/whatsapp/templates/{templateName}?accountId=...` | Get a single template |
-| PATCH  | `/v1/whatsapp/templates/{templateName}` | Update components |
-| DELETE | `/v1/whatsapp/templates/{templateName}?accountId=...` | Delete permanently |
+| GET    | `/v2/channels/whatsapp/{accountId}/templates` | List templates (cursor; filters `name`, `status`, `language`) |
+| POST   | `/v2/channels/whatsapp/{accountId}/templates` | Create template, custom or from Meta's library (`Idempotency-Key` required) |
+| GET    | `/v2/channels/whatsapp/{accountId}/templates/{templateId}` | One language variant |
+| PATCH  | `/v2/channels/whatsapp/{accountId}/templates/{templateId}` | Update `components` and/or `messageSendTtlSeconds` |
+| DELETE | `/v2/channels/whatsapp/{accountId}/templates/{templateId}` | Delete permanently |
+| GET    | `/v2/channels/whatsapp/{accountId}/template-library/{name}` | A template from Meta's library |
 
-### Create (custom) — requires Meta review
+`templateId` is Meta's id of one language variant (the id template webhooks carry), not the template name. To find a template by name, use `GET .../templates?name=...`.
 
-Custom templates go to `PENDING` → `APPROVED` or `REJECTED` (can take up to 24h).
+### Create (custom), requires Meta review
+
+Custom templates go to `PENDING`, then `APPROVED` or `REJECTED`.
 
 ```bash
-curl -X POST https://zernio.com/api/v1/whatsapp/templates \
+curl -X POST https://api.zernio.com/v2/channels/whatsapp/ACCOUNT_ID/templates \
   -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
   -d '{
-    "accountId": "ACCOUNT_ID",
     "name": "order_confirmation",
     "category": "UTILITY",
     "language": "en_US",
@@ -37,32 +41,33 @@ curl -X POST https://zernio.com/api/v1/whatsapp/templates \
   }'
 ```
 
-`name` must be `^[a-z][a-z0-9_]*$`. `category` is `AUTHENTICATION`, `MARKETING`, or `UTILITY`.
+`name` must be `^[a-z][a-z0-9_]*$`. `category` is `AUTHENTICATION`, `MARKETING`, or `UTILITY`. `parameterFormat`: `positional` (`{{1}}`) or `named` (`{{customer_name}}`). The answer has `id`, `name`, `status`, `category`, `language`, `components`, `rejectedReason`, `qualityScore`.
 
-### Create (library) — pre-approved, no wait
+### Create (library), pre-approved, no wait
 
-Browse Meta's library at business.facebook.com/wa/manage/message-templates/ — names like `appointment_reminder`, `auto_pay_reminder_1`, `address_update`. Omit `components` and pass `library_template_name`:
+Omit `components` and pass `libraryTemplateName` (v1's snake_case `library_template_*` fields are camelCase in v2):
 
 ```bash
-curl -X POST https://zernio.com/api/v1/whatsapp/templates \
+curl -X POST https://api.zernio.com/v2/channels/whatsapp/ACCOUNT_ID/templates \
   -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
   -d '{
-    "accountId": "ACCOUNT_ID",
     "name": "my_appointment_reminder",
     "category": "UTILITY",
     "language": "en_US",
-    "library_template_name": "appointment_reminder",
-    "library_template_button_inputs": [
+    "libraryTemplateName": "appointment_reminder",
+    "libraryTemplateButtonInputs": [
       { "type": "url", "url": { "base_url": "https://myapp.com/appointments/{{1}}" } }
     ]
   }'
 ```
 
-Optional: `library_template_body_inputs` (e.g. `add_contact_number`, `add_learn_more_link`, `code_expiration_minutes`) and `library_template_button_inputs[].type` (`quick_reply`, `url`, `phone_number`).
+Optional: `libraryTemplateBodyInputs`.
 
 ### Update
 
-Approved templates accept `components` updates only. Name / category / language are immutable.
+Only `components` and `messageSendTtlSeconds` can change; name, language and category cannot. Meta allows edits in `APPROVED`, `REJECTED` or `PAUSED`, an approved template at most once a day and 10 times in 30 days. A components change sends the variant back to review. The outcome arrives on the `whatsapp.template.status_updated` webhook (a v1 webhook event).
 
 ## Flows
 
@@ -70,117 +75,138 @@ WhatsApp Flows are multi-screen native forms (lead capture, sign-up, surveys, ap
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET    | `/v1/whatsapp/flows?accountId=...` | List flows (`DRAFT`, `PUBLISHED`, `DEPRECATED`, `BLOCKED`, `THROTTLED`) |
-| POST   | `/v1/whatsapp/flows` | Create DRAFT (optionally clone) |
-| GET    | `/v1/whatsapp/flows/{flowId}?accountId=...&fields=...` | Flow details + preview URL |
-| PATCH  | `/v1/whatsapp/flows/{flowId}` | Update `name`/`categories` on a DRAFT |
-| DELETE | `/v1/whatsapp/flows/{flowId}?accountId=...` | Delete DRAFT (irreversible) |
-| GET    | `/v1/whatsapp/flows/{flowId}/json` | Get JSON asset + temporary download URL |
-| PUT    | `/v1/whatsapp/flows/{flowId}/json` | Upload / update Flow JSON |
-| POST   | `/v1/whatsapp/flows/{flowId}/publish` | Publish DRAFT (irreversible, immutable after) |
-| POST   | `/v1/whatsapp/flows/{flowId}/deprecate` | Deprecate PUBLISHED |
-| POST   | `/v1/whatsapp/flows/send` | Send a published flow as an interactive message |
+| GET    | `/v2/channels/whatsapp/{accountId}/flows` | List flows |
+| POST   | `/v2/channels/whatsapp/{accountId}/flows` | Create a draft, optionally cloned (`Idempotency-Key` required) |
+| GET    | `/v2/channels/whatsapp/{accountId}/flows/{flowId}` | Flow details |
+| PATCH  | `/v2/channels/whatsapp/{accountId}/flows/{flowId}` | Update `name`, `categories`, `endpointUri`, `flowJson`, or `status` (`published`, `deprecated`) |
+| DELETE | `/v2/channels/whatsapp/{accountId}/flows/{flowId}` | Delete a draft |
+| GET    | `/v2/channels/whatsapp/{accountId}/flows/{flowId}/json` | Flow JSON asset + download URL |
+| GET    | `/v2/channels/whatsapp/{accountId}/flows/{flowId}/preview` | Preview URL |
+| GET    | `/v2/channels/whatsapp/{accountId}/flow-responses` | Responses received |
+| POST   | `/v2/messages` with `flow` | Send a published flow |
 
 **Flow categories:** `SIGN_UP`, `SIGN_IN`, `APPOINTMENT_BOOKING`, `LEAD_GENERATION`, `CONTACT_US`, `CUSTOMER_SUPPORT`, `SURVEY`, `OTHER`.
 
 ### Create + upload JSON + publish
 
 ```bash
-# 1. Create DRAFT
-curl -X POST https://zernio.com/api/v1/whatsapp/flows \
-  -d '{"accountId": "ACC", "name": "lead_capture_form", "categories": ["LEAD_GENERATION"]}'
+# 1. Create draft
+curl -X POST https://api.zernio.com/v2/channels/whatsapp/ACCOUNT_ID/flows \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "lead_capture_form", "categories": ["LEAD_GENERATION"]}'
 
-# 2. Upload Flow JSON (defines screens + components — see Meta docs)
-curl -X PUT https://zernio.com/api/v1/whatsapp/flows/FLOW_ID/json \
-  -d '{"accountId": "ACC", "flow_json": {"version": "6.0", "screens": [ ... ]}}'
+# 2. Upload Flow JSON (screens + components, see Meta docs)
+curl -X PATCH https://api.zernio.com/v2/channels/whatsapp/ACCOUNT_ID/flows/FLOW_ID \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"flowJson": {"version": "6.0", "screens": [ ... ]}}'
 
 # 3. Publish (irreversible)
-curl -X POST https://zernio.com/api/v1/whatsapp/flows/FLOW_ID/publish \
-  -d '{"accountId": "ACC"}'
+curl -X PATCH https://api.zernio.com/v2/channels/whatsapp/ACCOUNT_ID/flows/FLOW_ID \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"status": "published"}'
 ```
 
-`flow_json` accepts either a JSON object or a JSON string. Meta validates on upload — `validation_errors[]` in the response has `error_type`, `message`, `line_start/end`, `column_start/end`. See https://developers.facebook.com/docs/whatsapp/flows/reference/flowjson.
+`flowJson` takes a JSON object or a string. Meta validates it and the answer lists `validationErrors`. `status` is applied after the other changes in the same call. See https://developers.facebook.com/docs/whatsapp/flows/reference/flowjson.
 
-**Published flows are immutable.** To change a published flow, create a new flow (`cloneFlowId` in POST `/v1/whatsapp/flows` copies the JSON).
+**Published flows are immutable.** To change one, create a new flow with `cloneFlowId` (and `asVersion: true` to make it the next version of the same lineage).
 
 ### Send a flow
 
 ```bash
-curl -X POST https://zernio.com/api/v1/whatsapp/flows/send \
+curl -X POST https://api.zernio.com/v2/messages \
   -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
   -d '{
-    "accountId": "ACC",
+    "accountId": "ACCOUNT_ID",
     "to": "+14155551234",
-    "flow_id": "FLOW_ID",
-    "flow_cta": "Get a Quote",
-    "flow_action": "navigate",
-    "flow_action_payload": { "screen": "LEAD_FORM" },
-    "body": "Fill out this quick form to get a personalized quote."
+    "flow": {
+      "flowId": "FLOW_ID",
+      "cta": "Get a Quote",
+      "body": "Fill out this quick form to get a personalized quote.",
+      "action": "navigate",
+      "actionPayload": { "screen": "LEAD_FORM" }
+    }
   }'
 ```
 
-- `flow_action`: `navigate` (opens `flow_action_payload.screen` directly) or `data_exchange` (posts to your Flow endpoint first).
-- `flow_token`: auto-generated UUID if omitted. Use it to correlate responses in webhooks.
-- `flow_cta`: button label, max 20 chars.
-- `draft: true` lets you test an unpublished DRAFT flow.
+- `action`: `navigate` (default, opens `actionPayload.screen`) or `data_exchange` (asks your flow endpoint for the first screen).
+- `token`: generated as `<flowId>:<uuid>` when omitted; it comes back on the flow response.
+- `draft: true` sends an unpublished draft flow, for testing.
+- `flow` is sent alone, without other content fields.
 
-Flow responses come back through the `message.received` webhook with `metadata.interactiveType = "nfm_reply"`, `flowResponseJson`, and `flowResponseData`.
+Read responses with `GET /v2/channels/whatsapp/{accountId}/flow-responses`.
 
 ## Business Profile
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET    | `/v1/whatsapp/business-profile?accountId=...` | Get profile (about, address, description, email, websites, vertical, picture) |
-| POST   | `/v1/whatsapp/business-profile` | Partial update (only provided fields change) |
-| POST   | `/v1/whatsapp/business-profile/photo` (multipart) | Upload profile picture |
-| GET    | `/v1/whatsapp/business-profile/display-name?accountId=...` | Current display name + Meta review status |
-| POST   | `/v1/whatsapp/business-profile/display-name` | Request display name change |
+| GET    | `/v2/channels/whatsapp/{accountId}/business-profile` | Profile (about, address, description, email, websites, vertical, picture); `include=displayName,username` |
+| PATCH  | `/v2/channels/whatsapp/{accountId}/business-profile` | Partial update, picture (`photoUrl`), display name, username |
 
-**Limits:** `about` 139 chars, `description` 512 chars, max 2 `websites`, profile picture JPEG/PNG ≤ 5 MB (recommended 640×640).
+```bash
+curl -X PATCH https://api.zernio.com/v2/channels/whatsapp/ACCOUNT_ID/business-profile \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"about": "We reply within an hour", "websites": ["https://example.com"], "photoUrl": "https://example.com/logo.png"}'
+```
 
-Display name changes go through Meta review (`PENDING_REVIEW` → `APPROVED` / `DECLINED`, 1–3 business days). Must be 3–512 chars and follow WhatsApp naming guidelines (must represent your business).
+**Limits:** `about` 139 characters (cannot be cleared), `description` 512 characters, max 2 `websites`, `photoUrl` a public JPEG or PNG under 5 MB. `null` clears `address`, `description`, `email`, `vertical`; `[]` clears `websites`.
+
+`displayName` requests a new display name: Meta reviews it, and `displayName.pendingName` (with `include=displayName`) shows it until then.
 
 ## Phone Numbers
 
-Zernio provisions WhatsApp phone numbers via Telnyx + Meta pre-verification. Purchase flow is payment-first — users don't pick a specific number.
+Zernio sells phone numbers with WhatsApp connected by default.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET    | `/v1/whatsapp/phone-numbers` | List (optional `status`, `profileId` filters) |
-| POST   | `/v1/whatsapp/phone-numbers/purchase` | Buy a number (first: Stripe Checkout URL; subsequent: provisioned inline) |
-| GET    | `/v1/whatsapp/phone-numbers/{phoneNumberId}` | Poll for provisioning status |
-| DELETE | `/v1/whatsapp/phone-numbers/{phoneNumberId}` | Release (disconnects account, decrements subscription, releases from Telnyx) |
+| GET    | `/v2/phone-numbers` | List (cursor; `status`, `profileId` filters) |
+| POST   | `/v2/phone-numbers` | Buy a number (`Idempotency-Key` required) |
+| GET    | `/v2/phone-numbers/{phoneNumberId}` | Poll provisioning status |
+| DELETE | `/v2/phone-numbers/{phoneNumberId}` | Release (disconnects the WhatsApp account, stops billing; cannot be undone) |
 
-**Statuses:** `pending_payment`, `provisioning`, `active`, `suspended`, `releasing`, `released`. Listing excludes `released` by default.
-
-**Purchase response:**
-```json
-// First number — payment required
-{ "message": "...", "checkoutUrl": "https://checkout.stripe.com/..." }
-
-// Subsequent numbers — subscription quantity increments, provisioned inline
-{ "message": "...", "phoneNumber": { "id": "...", "phoneNumber": "+1...", "status": "provisioning", ... } }
+```bash
+curl -X POST https://api.zernio.com/v2/phone-numbers \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{"profileId": "PROFILE_ID", "country": "US"}'
+# -> { "outcome": "purchased", "phoneNumber": { "id": "...", "phoneNumber": "+1...", "status": "provisioning", ... }, "documents": null }
 ```
 
-Requires a paid plan. Maximum number count is plan-dependent.
+- Needs usage-based billing and a payment method; the number is billed monthly on the usage invoice. Your plan sets how many numbers you can hold.
+- `outcome`: `purchased`, `in_progress`, `already_purchased`, or `documents_required` (the country needs end user documents first; nothing is ordered).
+- Options: `numberType`, `areaCode`, `phoneNumber` (from `GET /v2/phone-numbers/search`), `connectWhatsApp: false` (calls and SMS only), `allowMultiple` (a second purchase within 10 minutes).
+- **Statuses:** `pending_payment`, `provisioning`, `verifying`, `pending_regulatory`, `regulatory_declined`, `active`, `suspended`, `releasing`, `released`.
+
+**Still on v1:** WhatsApp pricing analytics (`GET /v1/whatsapp/pricing-analytics`) has no v2 operation yet.
 
 ## Group Chats
 
-Actual WhatsApp group conversations (not Zernio contact groups).
+Actual WhatsApp group conversations (not Zernio contact groups). Cloud API numbers only, not Coexistence numbers.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET    | `/v1/whatsapp/wa-groups` | List active groups (`after` cursor, `limit` ≤ 1024) |
-| POST   | `/v1/whatsapp/wa-groups` | Create group + optional invite link |
-| GET    | `/v1/whatsapp/wa-groups/{groupId}` | Info: subject, description, participants, settings |
-| POST   | `/v1/whatsapp/wa-groups/{groupId}` | Update `subject`, `description`, `joinApprovalMode` |
-| DELETE | `/v1/whatsapp/wa-groups/{groupId}` | Delete group and remove all participants |
-| POST   | `/v1/whatsapp/wa-groups/{groupId}/participants` | Add up to 8 phone numbers (E.164) |
-| DELETE | `/v1/whatsapp/wa-groups/{groupId}/participants` | Remove participants |
-| POST   | `/v1/whatsapp/wa-groups/{groupId}/invite-link` | Rotate invite link (revokes previous) |
-| GET    | `/v1/whatsapp/wa-groups/{groupId}/join-requests` | Pending requests (`approval_required` mode only) |
-| POST   | `/v1/whatsapp/wa-groups/{groupId}/join-requests` | Approve requests |
-| DELETE | `/v1/whatsapp/wa-groups/{groupId}/join-requests` | Reject requests |
+| GET    | `/v2/channels/whatsapp/{accountId}/groups` | List active groups (cursor) |
+| POST   | `/v2/channels/whatsapp/{accountId}/groups` | Create group (`subject`, `description`, `joinApprovalMode`); answers `id` and `inviteLink` |
+| GET    | `/v2/channels/whatsapp/{accountId}/groups/{groupId}` | Info: subject, description, participants, settings |
+| PATCH  | `/v2/channels/whatsapp/{accountId}/groups/{groupId}` | Update `subject`, `description`, `joinApprovalMode` |
+| DELETE | `/v2/channels/whatsapp/{accountId}/groups/{groupId}` | Delete group and remove all participants |
+| POST   | `/v2/channels/whatsapp/{accountId}/groups/{groupId}/participants` | Add participants (`phoneNumbers`, E.164) |
+| DELETE | `/v2/channels/whatsapp/{accountId}/groups/{groupId}/participants` | Remove participants (`phoneNumbers`) |
+| POST   | `/v2/channels/whatsapp/{accountId}/groups/{groupId}/invite-links` | Rotate invite link (revokes the previous one) |
+| GET    | `/v2/channels/whatsapp/{accountId}/groups/{groupId}/join-requests` | Pending requests (`approval_required` mode only) |
+| POST   | `/v2/channels/whatsapp/{accountId}/groups/{groupId}/join-requests` | Approve requests (`phoneNumbers`) |
+| DELETE | `/v2/channels/whatsapp/{accountId}/groups/{groupId}/join-requests` | Reject requests (`phoneNumbers`) |
 
-**Limits:** `subject` 128 chars, `description` 2048 chars, add up to 8 participants per request.
-**`joinApprovalMode`:** `approval_required` (admin approves each join via invite link) or `auto_approve`.
+**Limits:** `subject` 128 characters, `description` 2048 characters, up to 8 participants per add request.
+**`joinApprovalMode`:** `approval_required` (an admin approves each join via the invite link) or `auto_approve`.
+
+## Other WhatsApp Operations
+
+Also under `/v2/channels/whatsapp/{accountId}/`: `blocked-users`, `commerce-settings`, `catalogs`, `conversational-automation`, `calling`, `registration`, `verification-code`, `media/{mediaId}`, `events`. Search them with `GET /v2/operations?q=whatsapp`.

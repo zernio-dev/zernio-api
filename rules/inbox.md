@@ -1,72 +1,91 @@
 # Inbox
 
-Unified DMs, comments, and reviews across all messaging-capable platforms. **Requires the Inbox add-on.** Endpoints return `403 Inbox addon required` without it.
+Unified DMs, comments, and reviews across all messaging-capable platforms. Inbox access is included on usage-based plans; legacy plans need the Inbox add-on.
 
 ## Conversations & Messages (DMs)
 
-Supported: Facebook, Instagram, Twitter/X, Bluesky, Reddit, Telegram, WhatsApp.
-
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET    | `/v1/inbox/conversations` | List conversations across all accounts (aggregated) |
-| POST   | `/v1/inbox/conversations` | Start a new conversation (**Twitter/X only**) |
-| GET    | `/v1/inbox/conversations/{conversationId}` | Conversation details (needs `accountId` query) |
-| PUT    | `/v1/inbox/conversations/{conversationId}` | Archive / activate |
-| GET    | `/v1/inbox/conversations/{conversationId}/messages` | List messages |
-| POST   | `/v1/inbox/conversations/{conversationId}/messages` | Send message |
-| PATCH  | `/v1/inbox/conversations/{conversationId}/messages/{messageId}` | Edit message (**Telegram only**) |
-| DELETE | `/v1/inbox/conversations/{conversationId}/messages/{messageId}` | Delete message |
-| POST   | `/v1/inbox/conversations/{conversationId}/typing` | Typing indicator |
-| POST   | `/v1/inbox/conversations/{conversationId}/messages/{messageId}/reactions` | Add reaction |
-| DELETE | `/v1/inbox/conversations/{conversationId}/messages/{messageId}/reactions` | Remove reaction |
+| GET    | `/v2/conversations` | List conversations across all accounts (cursor) |
+| GET    | `/v2/conversations/{conversationId}` | Conversation details |
+| PATCH  | `/v2/conversations/{conversationId}` | Archive / reopen (`{"status": "archived"}` or `"active"`) |
+| GET    | `/v2/conversations/{conversationId}/messages` | List messages (cursor, `sort=sent-asc` or `sent-desc`) |
+| POST   | `/v2/messages` | Send a message in a conversation, or start one (`Idempotency-Key` required) |
+| PATCH  | `/v2/conversations/{conversationId}/messages/{messageId}` | Edit a message you sent (Telegram, iMessage) |
+| DELETE | `/v2/conversations/{conversationId}/messages/{messageId}` | Delete a message you sent |
+| POST   | `/v2/conversations/{conversationId}/typing-indicators` | Typing indicator |
+| POST   | `/v2/conversations/{conversationId}/messages/{messageId}/reactions` | Add reaction (`emoji`) |
+| DELETE | `/v2/conversations/{conversationId}/messages/{messageId}/reactions` | Remove reaction |
+
+The conversation `id` is Zernio's id and is enough on its own: v2 calls do not take `accountId` next to it. `platformConversationId` is the thread id on the platform.
 
 ### List conversations
 
 ```bash
-curl "https://zernio.com/api/v1/inbox/conversations?platform=instagram&status=active&limit=50" \
+curl "https://api.zernio.com/v2/conversations?platform=instagram&status=active&limit=50" \
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
-Filters: `profileId`, `platform`, `accountId`, `status` (`active`/`archived`), `sortOrder`, `limit` (max 100), `cursor`. Cross-account, deduplicated. Response `meta.failedAccounts[]` lists accounts that couldn't be fetched (rate limits, auth issues) with `retryAfter` seconds.
-
-**Twitter/X limitation:** encrypted "X Chat" messages are not accessible via the X API. Those conversations may appear empty or show only your outgoing messages.
-
-### Create conversation (Twitter/X only)
-
-```bash
-curl -X POST https://zernio.com/api/v1/inbox/conversations \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -d '{
-    "accountId": "ACCOUNT_ID",
-    "participantUsername": "elonmusk",
-    "message": "Hello"
-  }'
+```json
+{
+  "data": [
+    {
+      "id": "CONVERSATION_ID",
+      "platform": "instagram",
+      "accountId": "ACCOUNT_ID",
+      "accountUsername": "mybrand",
+      "platformConversationId": "...",
+      "participantId": "...",
+      "participantName": "Jane",
+      "participantUsername": "jane",
+      "participantPicture": "https://...",
+      "status": "active",
+      "lastMessage": "Hi!",
+      "updatedTime": "2026-12-07T10:00:00.000Z"
+    }
+  ],
+  "pagination": { "nextCursor": "...", "hasMore": true },
+  "meta": { "accountsQueried": 3, "accountsFailed": 0, "failedAccounts": [] }
+}
 ```
 
-Provide either `participantId` (numeric) or `participantUsername`. `422 DM_NOT_ALLOWED` if the recipient doesn't accept DMs — set `"skipDmCheck": true` to bypass after you've verified. Requires X API Pro tier for BYOK users. Rate limits: 200 req / 15 min, 1,000 / 24h per user, 15,000 / 24h per app.
+Filters: `profileId`, `accountId`, `platform`, `status` (`active`/`archived`), `tags` (contact tags), `unread=true`, `folder=requests` (Facebook and Instagram message requests, one page), `sort` (`last-message-desc` default, `last-message-asc`). `include=unreadCount,adAttribution`; for an unread badge send `unread=true&include=total&limit=1` and read `pagination.total.count`. `meta.failedAccounts` names accounts that could not be read (for example one that must be reconnected).
+
+**Twitter/X limitation:** encrypted X Chat messages are not exposed by X's API, so some X conversations show only outgoing messages or none.
 
 ### Send message
 
-Supports text, attachments, quick replies, buttons, templates, WhatsApp interactive messages (list / CTA URL / Flow), Telegram keyboards, and Facebook message tags.
-
 ```bash
-# Plain text + quick replies (Meta)
-curl -X POST https://zernio.com/api/v1/inbox/conversations/CONV_ID/messages \
+# Reply in a conversation: plain text + quick replies (Meta)
+curl -X POST https://api.zernio.com/v2/messages \
   -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
   -d '{
-    "accountId": "ACCOUNT_ID",
+    "conversationId": "CONVERSATION_ID",
     "message": "Pick an option",
     "quickReplies": [
       { "title": "Pricing", "payload": "PRICING" },
       { "title": "Support", "payload": "SUPPORT" }
     ]
   }'
+# -> { "conversationId": "...", "messageId": "...", "messageIds": ["..."] }
 
-# Attachment via public URL
-# {"accountId": "...", "attachmentUrl": "https://...", "attachmentType": "image"}
+# Attachment via public URL (upload local files first with POST /v2/media/uploads)
+# {"conversationId": "...", "attachmentUrl": "https://...", "attachmentType": "image"}
 
-# Or multipart/form-data with a binary `attachment` field (max 25 MB)
+# Start a conversation (WhatsApp, SMS, RCS, iMessage, X, Bluesky, Slack, email)
+curl -X POST https://api.zernio.com/v2/messages \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{"accountId": "X_ACCOUNT_ID", "toUsername": "jack", "message": "Hello"}'
 ```
+
+- Starting a conversation: `accountId` with `to` (phone number in international format, email, Slack member id, X user id) or `toUsername` (X username, Bluesky handle). X checks that the recipient accepts DMs unless `skipDmCheck: true` (`422 dm_not_allowed`). On non-WhatsApp platforms a start takes `message` only (plus `subject` and `cc` on email, `mediaUrls` and `sendAt` on SMS, `rcs` on RCS): send the rest with the new `conversationId`.
+- WhatsApp: a number with no conversation needs `template` (or `category`), and a contact outside the 24-hour window needs an approved `template` (`400 template_required`).
+- Replying to a Facebook or Instagram message request accepts it.
+- The same `Idempotency-Key` returns the first result instead of sending twice.
 
 **Option matrix:**
 
@@ -74,96 +93,98 @@ curl -X POST https://zernio.com/api/v1/inbox/conversations/CONV_ID/messages \
 |-------|---------|-----------|
 | `quickReplies` | Up to 13, mutually exclusive with `buttons` | Meta |
 | `buttons` | Up to 3, types `url` / `postback` / `phone` (FB only) | Meta |
-| `template` | Generic carousel, up to 10 elements | Instagram, Facebook |
-| `interactive` | WhatsApp `list` / `cta_url` / `flow` (Meta Cloud API verbatim) | WhatsApp |
+| `template` | Generic carousel (Meta) or a WhatsApp template (`name`, `language`, `components`) | Instagram, Facebook, WhatsApp |
+| `interactive` | WhatsApp `list` / `cta_url` (Meta Cloud API verbatim) | WhatsApp |
+| `flow` | A button that opens a WhatsApp Flow (`flowId`, `cta`, `body`, `action`, `actionPayload`), sent alone | WhatsApp |
+| `location`, `contacts`, `sticker`, `voiceNote` | Rich content | Where the platform supports it |
 | `replyMarkup` | Telegram inline / reply keyboard | Telegram |
-| `messagingType` + `messageTag` | Send outside 24h window (`CONFIRMED_EVENT_UPDATE`, `POST_PURCHASE_UPDATE`, `ACCOUNT_UPDATE`, `HUMAN_AGENT`) | Facebook. IG: `HUMAN_AGENT` only |
-| `replyTo` | Quote-reply to platform message ID (WhatsApp `wamid`, Telegram message ID) | WhatsApp, Telegram |
-
-Message lifecycle fields (`isEdited`, `editedAt`, `editHistory[]`, `isDeleted`, `deletedAt`, `deliveryStatus`, `deliveredAt`, `readAt`, `deliveryError`) are populated from webhook events. Deleted messages retain their original text and attachments for moderation/compliance.
+| `messagingType` + `messageTag` | Send outside the 24h window (`HUMAN_AGENT`, ...) | Facebook, Instagram |
+| `replyTo` | Quote-reply to a platform message id (WhatsApp `wamid`, Telegram message id) | WhatsApp, Telegram |
 
 ### Edit / delete messages
 
-- **Edit:** Telegram only. `PATCH` with `text` and/or `replyMarkup`.
-- **Delete:** Telegram (bot's own or admin), X/Twitter (own DMs), Bluesky (self-view only), Reddit (sender view only). Facebook, Instagram, WhatsApp **not supported** (returns 400).
-
-### Typing indicator
-
-Facebook (20s), Telegram (5s). All others 200 no-op.
+- **Edit:** Telegram (`text` and/or `replyMarkup`) and iMessage (`text`, within 15 minutes).
+- **Delete:** your own sent messages, where the platform allows it.
 
 ### Reactions
 
-Telegram (subset of Unicode), WhatsApp (any emoji, one per message per sender). All others 400.
+`{"emoji": "👍"}` on Telegram, WhatsApp, Slack, Instagram, Facebook and iMessage.
 
 ## Comments
 
-Supported: Facebook, Instagram, Twitter/X, Bluesky, Threads, YouTube, LinkedIn, Reddit.
-
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET    | `/v1/inbox/comments` | List posts with comment counts (cross-account) |
-| GET    | `/v1/inbox/comments/{postId}` | List comments on a post |
-| POST   | `/v1/inbox/comments/{postId}` | Reply to a post or comment |
-| DELETE | `/v1/inbox/comments/{postId}` | Delete a comment (needs `commentId` query) |
-| POST   | `/v1/inbox/comments/{postId}/{commentId}/hide` | Hide |
-| DELETE | `/v1/inbox/comments/{postId}/{commentId}/hide` | Unhide |
-| POST   | `/v1/inbox/comments/{postId}/{commentId}/like` | Like / upvote |
-| DELETE | `/v1/inbox/comments/{postId}/{commentId}/like` | Unlike |
-| POST   | `/v1/inbox/comments/{postId}/{commentId}/private-reply` | Send private DM to commenter (IG/FB only) |
+| GET    | `/v2/comments/posts` | Posts with comments, across accounts (cursor) |
+| GET    | `/v2/comments?accountId=...&postId=...` | Comments of a post (`parentCommentId` for replies of one comment) |
+| POST   | `/v2/comments` | Top-level comment on a post (`Idempotency-Key` required) |
+| POST   | `/v2/comments/{commentId}/replies` | Reply to a comment (`Idempotency-Key` required) |
+| PATCH  | `/v2/comments/{commentId}` | Hide, like, pin or moderate, one change per call |
+| DELETE | `/v2/comments/{commentId}` | Delete a comment |
+| POST   | `/v2/comments/{commentId}/private-replies` | Private DM to the commenter (Facebook, Instagram; `Idempotency-Key` required) |
 
-`postId` accepts Zernio post ID or platform post ID. LinkedIn third-party posts accept full activity URN or numeric ID. Reddit needs `subreddit` query param; use `commentId` query to get replies to a specific comment.
-
-**Capability flags** returned per comment: `canReply`, `canDelete`, `canHide` (FB/IG/Threads), `canLike` (FB/X/Bluesky/Reddit), `isHidden`, `isLiked`.
-
-Reply:
-```bash
-curl -X POST https://zernio.com/api/v1/inbox/comments/POST_ID \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -d '{"accountId": "ACC", "message": "Thanks!", "commentId": "COMMENT_ID"}'
-```
-
-Bluesky requires `parentCid`, `rootUri`, `rootCid`. Bluesky liking requires `cid` in the request body; unliking requires `likeUri` query.
-
-**Hide** supported on Facebook, Instagram, Threads, X/Twitter (reply must be in a conversation you started).
-**Like** supported on Facebook, X/Twitter, Bluesky, Reddit.
-**Delete** supported on Facebook, Instagram, Bluesky, Reddit, YouTube, LinkedIn.
-
-### Private reply (IG + FB)
-
-Turn a public comment into a private DM. **One reply per comment, 7-day window, text only.**
+`postId` takes a Zernio post id or the platform post id. Each comment's `id` (`{accountId}:{postId}:{commentId}`) is what the other comment operations take, URL-encoded in the path; `platformCommentId` is the platform's id.
 
 ```bash
-curl -X POST https://zernio.com/api/v1/inbox/comments/POST_ID/COMMENT_ID/private-reply \
+# Reply to a comment
+curl -X POST "https://api.zernio.com/v2/comments/COMMENT_ID/replies" \
   -H "Authorization: Bearer YOUR_API_KEY" \
-  -d '{"accountId": "ACC", "message": "Hi — reaching out privately."}'
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Thanks!"}'
+# -> 201 { "id": "...", "platformCommentId": "...", "platform": "instagram", "isReply": true }
+
+# Hide a comment
+curl -X PATCH "https://api.zernio.com/v2/comments/COMMENT_ID" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"hidden": true}'
 ```
+
+`PATCH /v2/comments/{commentId}` fields: `hidden` (Facebook, Instagram, Threads, X, TikTok), `liked` (Facebook, Instagram, X, Bluesky, LinkedIn, TikTok; LinkedIn takes `reactionType`, Bluesky `cid` to like and `likeUri` to unlike), `pinned` (TikTok for Business), `moderationStatus` (`published`, `rejected`, `heldForReview`) and `banAuthor` (YouTube).
+
+### Private reply (Instagram + Facebook)
+
+Turn a public comment into a private DM. **One reply per comment, within 7 days.**
+
+```bash
+curl -X POST "https://api.zernio.com/v2/comments/COMMENT_ID/private-replies" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Hi, reaching out privately."}'
+# -> 201 { "messageId": "...", "platform": "instagram" }
+```
+
+`quickReplies` (up to 13) or `buttons` (1 to 3) can go with the text.
 
 ## Reviews
 
-Supported: Facebook Pages, Google Business.
+Google Business and Facebook Pages.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET    | `/v1/inbox/reviews` | List reviews (aggregated, with rating/date filters) |
-| POST   | `/v1/inbox/reviews/{reviewId}/reply` | Reply to a review |
-| DELETE | `/v1/inbox/reviews/{reviewId}/reply` | Delete reply (**Google Business only**) |
+| GET    | `/v2/reviews` | List reviews (cursor, newest first) |
+| GET    | `/v2/reviews/{reviewId}` | One review |
+| POST   | `/v2/reviews/{reviewId}/replies` | Reply, or replace the existing reply (`text`, up to 4,000 characters) |
+| DELETE | `/v2/reviews/{reviewId}/replies` | Delete the reply |
 
-Filters: `platform`, `minRating`, `maxRating`, `hasReply`, `sortBy` (`date`/`rating`). Response includes `summary.totalReviews` and `summary.averageRating`.
+Filters: `accountId`, `profileId`, `platform` (`googlebusiness`, `facebook`), `minRating`, `maxRating`, `hasReply`, `recommendation` (Facebook). `include=summary` adds rating counts and the average on the first page; `include=total` adds `pagination.total`. Each review's `id` is `{accountId}:{reviewId}`.
 
-Google Business `reviewId` needs to be URL-encoded.
+**Still on v1:** sorting reviews by rating (`sortBy=rating`, `sortOrder` on `GET /v1/inbox/reviews`). v2 lists newest first only.
 
-## Chat config (per-account settings)
+## Chat config (messaging profile)
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET / PUT / DELETE | `/v1/accounts/{accountId}/messenger-menu` | Facebook Messenger persistent menu (max 3 top-level, 5 nested) |
-| GET / PUT / DELETE | `/v1/accounts/{accountId}/instagram-ice-breakers` | Instagram ice breakers (max 4, question ≤ 80 chars) |
-| GET / PUT / DELETE | `/v1/accounts/{accountId}/telegram-commands` | Telegram bot commands (`command` without leading `/`, `description`) |
+| GET    | `/v2/accounts/{accountId}/messaging-profile` | Persistent menu, Get Started, greeting, ice breakers, Telegram commands |
+| PATCH  | `/v2/accounts/{accountId}/messaging-profile` | Set parts of it; `null` deletes a part |
 
-Example — set Telegram commands:
+Fields: `menu` (Facebook and Instagram, per locale), `getStarted` (Facebook), `greeting` (Facebook), `iceBreakers` (up to 4 questions per locale; Instagram takes one entry, locale `default`), `commands` (Telegram).
+
 ```bash
-curl -X PUT https://zernio.com/api/v1/accounts/ACCOUNT_ID/telegram-commands \
+curl -X PATCH "https://api.zernio.com/v2/accounts/ACCOUNT_ID/messaging-profile" \
   -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
   -d '{
     "commands": [
       { "command": "help", "description": "Show help" },
@@ -172,21 +193,16 @@ curl -X PUT https://zernio.com/api/v1/accounts/ACCOUNT_ID/telegram-commands \
   }'
 ```
 
-## Media uploads for messages
+## Media for messages
 
-When you need to attach a file you only have locally, upload it first and pass the returned URL as `attachmentUrl`:
+Upload a local file with `POST /v2/media/uploads` (see `media.md`) and pass the resulting `url` as `attachmentUrl`.
 
-```bash
-curl -X POST https://zernio.com/api/v1/media/upload-direct \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -F "file=@./photo.jpg"
-# -> { "url": "https://...", "filename": "...", "contentType": "...", "size": 123456 }
-```
+## Still on v1
 
-Files auto-delete after 7 days. Max 25 MB. Optional `contentType` field overrides MIME detection.
+These conversation features are not in v2 yet; keep the v1 call (`https://zernio.com/api/v1`) for them:
 
-## Common behavior
-
-- All inbox responses include a `meta.failedAccounts[]` array when one or more underlying account fetches fail (rate limits, auth). Use `retryAfter` to back off.
-- Cursor-based pagination: pass `pagination.nextCursor` back as `cursor`.
-- `accountId` can always be used to scope to a single connected account.
+- `updatedSince` on `GET /v1/inbox/conversations` (incremental sync). v2 answers `400 unknown_field`: page the list instead.
+- A `multipart/form-data` `attachment` upload when sending. v2 is JSON only: use `attachmentUrl` (`mediaUrls` for SMS).
+- WhatsApp template fields on `POST /v1/inbox/conversations` (`templateName`, `templateLanguage`, `templateParams`, ...). In v2 send `template` (`name`, `language`, `components`) with `POST /v2/messages`.
+- The 302 redirect of `GET /v1/inbox/conversations/{conversationId}/messages/{messageId}/attachments/{index}`. v2 answers `200` with `{ url, refreshed }`.
+- Message, comment and review webhooks are delivered only to v1 webhooks (see `webhooks.md`).
