@@ -1,142 +1,145 @@
 # Analytics API
 
+In v2, analytics is one `GET /v2/metrics/{entity}` operation per entity. `GET /v2/metrics/catalog` lists each entity's metrics, groupings, sorts, includes, scope rules and date limits: read it before building a query.
+
 ## Endpoints
 
-All analytics endpoints require the **analytics add-on** (except YouTube daily views, which requires the YouTube `yt-analytics.readonly` scope on the account).
+All analytics endpoints require the **analytics add-on**.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/v1/analytics` | General per-account analytics summary |
-| `GET` | `/v1/analytics/daily-metrics` | Daily timeline of engagement/impressions |
-| `GET` | `/v1/analytics/post-timeline` | Per-post performance across platforms |
-| `GET` | `/v1/analytics/best-time` | Optimal posting times based on your history |
-| `GET` | `/v1/analytics/posting-frequency` | Current posting cadence vs. recommended |
-| `GET` | `/v1/analytics/content-decay` | How long posts keep driving impressions |
-| `GET` | `/v1/analytics/youtube/daily-views` | YouTube video daily views (with watch time, subs) |
-| `GET` | `/v1/analytics/youtube/demographics` | YouTube audience demographics |
-| `GET` | `/v1/analytics/instagram/account-insights` | Instagram account-level insights (reach, profile views) |
-| `GET` | `/v1/analytics/instagram/demographics` | Instagram follower demographics |
-| `GET` | `/v1/analytics/googlebusiness/performance` | GBP performance (calls, directions, website clicks, searches) |
-| `GET` | `/v1/analytics/googlebusiness/search-keywords` | Top search queries that surfaced your GBP listing |
-| `GET` | `/v1/accounts/{accountId}/linkedin-aggregate-analytics` | LinkedIn account analytics |
-| `GET` | `/v1/accounts/{accountId}/linkedin-post-analytics` | LinkedIn post analytics |
-| `GET` | `/v1/accounts/{accountId}/linkedin-post-reactions` | LinkedIn post reactions breakdown |
-| `GET` | `/v1/accounts/follower-stats` | Follower count history with growth metrics |
+| `GET` | `/v2/metrics/catalog` | Metrics, `groupBy` values, sorts and limits per entity |
+| `GET` | `/v2/metrics/posts` | Post metrics: per post, per day, best time, content decay |
+| `GET` | `/v2/metrics/accounts` | Account metrics: followers, daily metrics, posting frequency, dashboard totals |
+| `GET` | `/v2/metrics/insights` | Platform-native insights for one account (Instagram, Facebook, TikTok, YouTube, LinkedIn, Pinterest, Google Business, Search Console), demographics |
+| `GET` | `/v2/metrics/inbox` | Inbox volume, response time, sources |
+| `GET` | `/v2/accounts/{accountId}/posts/{postId}/reactions` | Reactions of a Facebook or LinkedIn post |
 
-## YouTube Daily Views
+Ads metrics (`/v2/metrics/ads`, `/v2/metrics/campaigns`, `/v2/metrics/ad-accounts`) are in `ads.md`.
 
-```bash
-curl "https://zernio.com/api/v1/analytics/youtube/daily-views?accountId=ACCOUNT_ID&videoId=VIDEO_ID&startDate=2024-01-01&endDate=2024-01-31" \
-  -H "Authorization: Bearer YOUR_API_KEY"
-```
+## Response Shape
 
-Response:
+Every metrics call answers `{ data, pagination, meta }`:
 
 ```json
 {
-  "success": true,
-  "videoId": "dQw4w9WgXcQ",
-  "dateRange": {
-    "startDate": "2024-01-01",
-    "endDate": "2024-01-31"
-  },
-  "totalViews": 15420,
-  "dailyViews": [
+  "data": [
     {
-      "date": "2024-01-01",
-      "views": 523,
-      "estimatedMinutesWatched": 1045,
-      "averageViewDuration": 120,
-      "subscribersGained": 12,
-      "subscribersLost": 2,
-      "likes": 45,
-      "comments": 8,
-      "shares": 15
+      "date": "2026-09-09",
+      "accountId": "ACCOUNT_ID",
+      "platform": "facebook",
+      "profileId": "PROFILE_ID",
+      "username": "mybrand",
+      "metrics": { "followers": 2627 }
     }
-  ]
+  ],
+  "pagination": { "nextCursor": "...", "hasMore": true },
+  "meta": {
+    "entity": "accounts",
+    "granularity": "total",
+    "groupBy": "account",
+    "fromDate": "2026-09-09",
+    "toDate": "2026-12-07",
+    "stale": false,
+    "staleSince": null
+  }
 }
 ```
 
-**Note:** Requires `yt-analytics.readonly` scope. If missing, response includes `reauthorizeUrl`.
+- `fromDate` / `toDate` are dates (`YYYY-MM-DD`). Defaults and the longest range per entity are in the catalog (posts: 90 days by default, at most 366).
+- `meta.stale: true` means a saved copy was served while the analytics store was busy. A metrics read can also answer `503 temporarily_unavailable` with `Retry-After`.
+- Read many accounts or posts in one call (`accountId` takes several, comma separated, up to the catalog's `maxScopeIds`) instead of one call each.
 
-## LinkedIn Analytics
+## v1 to v2 Map
+
+| v1 route | v2 call |
+|---|---|
+| `GET /v1/analytics?postId=…` | `GET /v2/metrics/posts?postId=…` |
+| `GET /v1/analytics?accountId=…` | `GET /v2/metrics/posts?accountId=…&fromDate=…&toDate=…` |
+| `GET /v1/analytics/post-timeline` | `GET /v2/metrics/posts?postId=…&granularity=day` |
+| `GET /v1/analytics/best-time` | `GET /v2/metrics/posts?accountId=…&groupBy=dayOfWeek,hour` |
+| `GET /v1/analytics/content-decay` | `GET /v2/metrics/posts?accountId=…&groupBy=postAge` |
+| `GET /v1/analytics/daily-metrics` | `GET /v2/metrics/accounts?accountId=…&granularity=day` |
+| `GET /v1/analytics/posting-frequency` | `GET /v2/metrics/accounts?accountId=…&granularity=week&groupBy=platform&metrics=postCount,engagementRate` |
+| `GET /v1/accounts/follower-stats` | `GET /v2/metrics/accounts?accountId=…&metrics=followers,followersGrowth` |
+| `GET /v1/analytics/instagram/account-insights` | `GET /v2/metrics/insights?accountId=…&fromDate=…&toDate=…&metrics=reach,views,profile_views` |
+| `GET /v1/analytics/instagram/demographics` | `GET /v2/metrics/insights?accountId=…&groupBy=demographic&metrics=follower_demographics` |
+| `GET /v1/analytics/youtube/daily-views` | `GET /v2/metrics/insights?accountId=…&platformPostId=…&metrics=views&granularity=day` |
+| `GET /v1/analytics/youtube/demographics` | `GET /v2/metrics/insights?accountId=…&groupBy=demographic&metrics=viewer_demographics` |
+| `GET /v1/analytics/googlebusiness/performance` | `GET /v2/metrics/insights?accountId=…&fromDate=…&toDate=…` |
+| `GET /v1/analytics/googlebusiness/search-keywords` | `GET /v2/metrics/insights?accountId=…&fromDate=…&toDate=…&groupBy=keyword` |
+| `GET /v1/accounts/{accountId}/linkedin-aggregate-analytics` | `GET /v2/metrics/insights?accountId=…&fromDate=…&toDate=…` |
+| `GET /v1/accounts/{accountId}/linkedin-post-analytics` | `GET /v2/metrics/insights?accountId=…&platformPostId=` the post URN |
+| `GET /v1/accounts/{accountId}/linkedin-post-reactions` | `GET /v2/accounts/{accountId}/posts/{postId}/reactions` |
+
+## Post Metrics
 
 ```bash
-# Aggregate analytics for account
-curl "https://zernio.com/api/v1/accounts/ACCOUNT_ID/linkedin-aggregate-analytics" \
+# One post
+curl "https://api.zernio.com/v2/metrics/posts?postId=POST_ID" \
   -H "Authorization: Bearer YOUR_API_KEY"
 
-# Analytics for specific post
-curl "https://zernio.com/api/v1/accounts/ACCOUNT_ID/linkedin-post-analytics?postUrn=URN" \
+# Every post of a profile in a window, best first
+curl "https://api.zernio.com/v2/metrics/posts?profileId=PROFILE_ID&fromDate=2026-11-01&toDate=2026-11-30&sort=engagement-desc&limit=20" \
+  -H "Authorization: Bearer YOUR_API_KEY"
+
+# Best time to post: engagement by day of week and hour
+curl "https://api.zernio.com/v2/metrics/posts?accountId=ACCOUNT_ID&groupBy=dayOfWeek,hour" \
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
-## Follower Stats
+Grouped rows look like `{ "dayOfWeek": 5, "hour": 14, "postCount": 1, "metrics": { "impressions": 1800, "reach": 926, "likes": 3, "clicks": 3, "engagement": 3, "engagementRate": 0.17, ... } }`.
+
+Other parameters: `platform`, `platformPostId`, `metrics` (comma separated), `origin` (`all`, `zernio`, `external`), `include` (for example `samples`), `changedSince` (incremental sync). `meta.analyticsOff` lists accounts whose analytics is off (for example X accounts without `xCapabilities.analytics`).
+
+## Account Metrics / Follower Stats
 
 ```bash
-curl "https://zernio.com/api/v1/accounts/follower-stats?profileId=PROFILE_ID&fromDate=2026-03-01&toDate=2026-04-01&granularity=daily" \
+curl "https://api.zernio.com/v2/metrics/accounts?profileId=PROFILE_ID&metrics=followers,followersGrowth&granularity=day&fromDate=2026-11-01&toDate=2026-11-30" \
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
-Parameters: `accountIds` (comma-separated; default all accounts), `profileId`, `fromDate` / `toDate` (default last 30 days), `granularity` (`daily`, `weekly`, `monthly`; default `daily`). Follower counts refresh once per day.
+`granularity`: `total`, `day`, `week`, `month`. `attribution`: `publish` or `received`. Follower counts refresh once per day.
 
-## Instagram Insights
+## Platform Insights
+
+`GET /v2/metrics/insights` takes exactly one `accountId` and the platform's own metric names (as the catalog lists them). Without dates it reads the last 30 days (shorter where the platform caps it).
 
 ```bash
-# Account-level reach, impressions, profile views
-curl "https://zernio.com/api/v1/analytics/instagram/account-insights?accountId=ACC&fromDate=2026-04-01&toDate=2026-04-30" \
+# Instagram account reach, views, profile views
+curl "https://api.zernio.com/v2/metrics/insights?accountId=IG_ACCOUNT_ID&fromDate=2026-11-01&toDate=2026-11-30&metrics=reach,views,profile_views" \
   -H "Authorization: Bearer YOUR_API_KEY"
 
-# Audience demographics (age, gender, country, city)
-curl "https://zernio.com/api/v1/analytics/instagram/demographics?accountId=ACC" \
+# Instagram audience demographics
+curl "https://api.zernio.com/v2/metrics/insights?accountId=IG_ACCOUNT_ID&groupBy=demographic&metrics=follower_demographics" \
+  -H "Authorization: Bearer YOUR_API_KEY"
+
+# YouTube daily views of one video
+curl "https://api.zernio.com/v2/metrics/insights?accountId=YT_ACCOUNT_ID&platformPostId=VIDEO_ID&metrics=views&granularity=day" \
+  -H "Authorization: Bearer YOUR_API_KEY"
+
+# Google Business performance and search keywords
+curl "https://api.zernio.com/v2/metrics/insights?accountId=GBP_ACCOUNT_ID&fromDate=2026-11-01&toDate=2026-11-30" \
+  -H "Authorization: Bearer YOUR_API_KEY"
+curl "https://api.zernio.com/v2/metrics/insights?accountId=GBP_ACCOUNT_ID&fromDate=2026-09-01&toDate=2026-11-30&groupBy=keyword" \
+  -H "Authorization: Bearer YOUR_API_KEY"
+
+# LinkedIn post analytics
+curl "https://api.zernio.com/v2/metrics/insights?accountId=LI_ACCOUNT_ID&platformPostId=urn:li:share:123" \
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
-## YouTube Demographics
+Facebook, LinkedIn (organizations only) and TikTok demographics use the Instagram call. YouTube analytics needs the `yt-analytics.readonly` scope on the account.
+
+## Inbox Metrics
 
 ```bash
-curl "https://zernio.com/api/v1/analytics/youtube/demographics?accountId=ACC&videoId=VIDEO_ID" \
+curl "https://api.zernio.com/v2/metrics/inbox?granularity=day" \
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
-## Google Business Performance
+`groupBy`: `hourOfWeek`, `source`, `responseTimeBucket`, `account`, `conversation`.
 
-```bash
-# Calls, direction requests, website clicks, views by search type
-curl "https://zernio.com/api/v1/analytics/googlebusiness/performance?accountId=ACC&fromDate=2026-04-01&toDate=2026-04-30" \
-  -H "Authorization: Bearer YOUR_API_KEY"
+## Still on v1
 
-# Top keywords your listing appeared for
-curl "https://zernio.com/api/v1/analytics/googlebusiness/search-keywords?accountId=ACC&months=3" \
-  -H "Authorization: Bearer YOUR_API_KEY"
-```
-
-## Best Time / Posting Frequency / Content Decay
-
-Derived metrics across all your posts for a profile:
-
-```bash
-# When your audience is most likely to engage
-curl "https://zernio.com/api/v1/analytics/best-time?profileId=PROFILE_ID&platform=instagram" \
-  -H "Authorization: Bearer YOUR_API_KEY"
-
-# Posting frequency vs. platform-recommended cadence
-curl "https://zernio.com/api/v1/analytics/posting-frequency?profileId=PROFILE_ID" \
-  -H "Authorization: Bearer YOUR_API_KEY"
-
-# How long posts keep driving impressions after publishing
-curl "https://zernio.com/api/v1/analytics/content-decay?profileId=PROFILE_ID&platform=twitter" \
-  -H "Authorization: Bearer YOUR_API_KEY"
-```
-
-## Post Timeline / Daily Metrics
-
-```bash
-# Per-post performance across platforms
-curl "https://zernio.com/api/v1/analytics/post-timeline?profileId=PROFILE_ID&fromDate=2026-04-01&toDate=2026-04-30" \
-  -H "Authorization: Bearer YOUR_API_KEY"
-
-# Daily timeline of aggregated engagement/impressions
-curl "https://zernio.com/api/v1/analytics/daily-metrics?profileId=PROFILE_ID&platform=linkedin&granularity=daily" \
-  -H "Authorization: Bearer YOUR_API_KEY"
-```
+`GET /v1/analytics/googleanalytics/metadata`, the Search Console sitemaps and URL inspection, the share card and the tracking windows (`/v1/analytics/tracking`) have no v2 operation yet: call them on `https://zernio.com/api/v1`.
