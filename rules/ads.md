@@ -274,23 +274,22 @@ To fix what it finds, follow [fix-conversion-tracking.md](fix-conversion-trackin
 
 ## Managed Ad Accounts (Ad Accounts by Zernio)
 
-Open and run Google Ads accounts that Zernio owns and pays for from your Zernio balance (no Google Ads login, manager account, or card setup on Google; pay your ad spend only with no Zernio fee, USD only). Managed accounts are available to every workspace for Google Ads (`googleads`); Meta managed accounts are not available yet (`404`).
+Open and run ad accounts that Zernio owns and pays for from your Zernio balance (no Google/Meta billing setup; pay your ad spend only with no Zernio fee and no Zernio spend caps, bounded by your funded balance and any optional per-account cap you set). Enrollment requires only 3 fields (`legalName`, `website`, `vatId`): `country` and `industry` are inferred, `contactEmail` is optional (defaults to the workspace email), and there is no client email code or upfront document step. Pixel and Google conversion tracking are created automatically when an account opens.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| POST | `/v2/ads/managed-businesses` | Apply once per advertiser business (`Idempotency-Key` required) |
-| GET | `/v2/ads/managed-businesses` | List businesses and application statuses (`awaiting_email_verification`, `pending`, `approved`, `rejected`; `include=googleVerifications`) |
-| POST | `/v2/ads/managed-businesses/{enrollmentId}/verify-email` | Confirm the 6-digit email verification code |
+| POST | `/v2/ads/managed-businesses` | Onboard a business (`legalName`, `website`, `vatId`; `contactEmail` optional; `Idempotency-Key` required) |
+| GET | `/v2/ads/managed-businesses` | List businesses and application statuses (`pending`, `approved`, `rejected`; `include=googleVerifications`) |
 | POST | `/v2/ads/managed-businesses/{enrollmentId}/info-answer` | Answer a review `infoRequest` while `pending` |
-| POST | `/v2/ads/managed-ad-accounts` | Open a managed ad account (`Idempotency-Key` required): `201 state: open` (`account.accountId`) or `202 state: requested` (`waitingFor: enrollment \| capacity \| provisioning`) |
+| POST | `/v2/ads/managed-ad-accounts` | Open a managed ad account (`Idempotency-Key` required): `201 state: open` (`account.accountId`, auto pixel/conversions) or `202 state: requested` (`waitingFor: enrollment \| capacity \| provisioning`) |
 | GET | `/v2/ads/managed-ad-accounts` | List managed ad accounts across all states (`requested`, `open`, `paused`, `suspended`, `settling`, `closed`, `failed`) |
 | GET | `/v2/ads/managed-ad-accounts/{managedAdAccountId}` | Get one managed account's status, `waitingFor`, `reason`, and available actions |
-| GET | `/v2/ads/managed-budget` | Read balance, spend, runway, and every managed account's state |
+| GET | `/v2/ads/managed-budget` | Read funded balance, spend, runway, and every managed account's state |
 | GET | `/v2/ads/managed-spend-statement` | Read itemized ad spend charged to the balance per account, day, and business |
 | GET | `/v2/ads/managed-reviews` | List Zernio pre-check review decisions (`pending`, `approved`, `rejected`) |
-| GET | `/v2/ads/managed-capabilities` | Read unsupported categories, countries, campaign types, and reviewed edits |
+| GET | `/v2/ads/managed-capabilities` | Read network restrictions and reviewed edits |
 | POST | `/v2/ad-accounts/{adAccountId}/{pause\|resume\|spend-stops\|keep\|close}` | Pause, resume, stop spend, keep an unused account, or close it |
-| PATCH | `/v2/ad-accounts/{adAccountId}/monthly-cap` | Set or clear (`null`) a monthly spend cap in USD cents |
+| PATCH | `/v2/ad-accounts/{adAccountId}/monthly-cap` | Set or clear (`null`) an optional customer monthly spend cap in USD cents |
 
 Once `state` is `open`, pass `account.accountId` to the standard `/v2/ad-accounts/{adAccountId}/...` endpoints. Agencies and platforms submit one enrollment per customer business and isolate each customer in its own `profileId`.
 
