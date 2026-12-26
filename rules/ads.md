@@ -278,7 +278,7 @@ Ad accounts come from an ads connection, made with `POST /v2/connections` and th
 
 ## Google Ads negative keywords
 
-Use a fresh `Idempotency-Key` for each change and reuse it on retries. To edit a campaign incrementally, send `add` or `remove` or both.
+Set `ZERNIO_API_KEY` to your API key and `CAMPAIGN_ID` to the campaign's `id` from `GET /v2/ad-accounts/{adAccountId}/campaigns`. Set `IDEMPOTENCY_KEY` to a new UUID for each change and reuse it on retries. Send `add`, `remove` or both. A plain string means broad match.
 
 ```bash
 curl -X PATCH "https://api.zernio.com/v2/campaigns/$CAMPAIGN_ID/negative-keywords" \
@@ -288,4 +288,6 @@ curl -X PATCH "https://api.zernio.com/v2/campaigns/$CAMPAIGN_ID/negative-keyword
   -d '{"add":["free"],"remove":[{"text":"jobs","matchType":"phrase"}]}'
 ```
 
-For a shared list, send the same body to `PATCH /v2/ad-accounts/{adAccountId}/negative-keyword-lists/{listId}/keywords`. This affects every campaign using the list. Only send `keywords` alone if you intend to replace the entire set.
+For a shared list, send the same body to `PATCH /v2/ad-accounts/{adAccountId}/negative-keyword-lists/{listId}/keywords`. Use the numeric `id` from `GET /v2/ad-accounts/{adAccountId}/negative-keyword-lists` as `listId`. This affects every campaign using the list. On either route, send `keywords` alone to replace the entire set.
+
+In v1, `/v1/ads/campaigns/{campaignId}/negative-keywords` and `/v1/ads/accounts/negative-keyword-lists/{listId}/keywords` use `PATCH` for edits and `PUT` for replacement. Shared lists require `accountId` in the body. For edits, `remove` wins over `add` and existing keywords are skipped.

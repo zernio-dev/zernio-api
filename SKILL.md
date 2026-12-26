@@ -13,7 +13,7 @@ Schedule posts across 18 social and messaging platforms and run paid ads on 9 ad
 
 **Docs:** [docs.zernio.com/v2](https://docs.zernio.com/v2)
 
-**API v1** (`https://zernio.com/api/v1`) is deprecated and supported until March 7, 2027. New features ship only in v2. The same API key works on both. For new integrations, look up the operation and required fields in the [v2 spec](https://zernio.com/openapi-v2.json).
+**[API v1](https://zernio.com/openapi.json)** (`https://zernio.com/api/v1`) is deprecated and supported until March 7, 2027. New features ship only in v2. The same API key works on both. For new integrations, look up the operation and required fields in the [v2 spec](https://zernio.com/openapi-v2.json).
 
 ## Quick Start
 

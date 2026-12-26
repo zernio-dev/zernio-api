@@ -19,7 +19,7 @@ Ads metrics (`/v2/metrics/ads`, `/v2/metrics/campaigns`, `/v2/metrics/ad-account
 
 ## Response Shape
 
-Every metrics call answers `{ data, pagination, meta }`:
+The posts and accounts metrics endpoints return `{ data, pagination, meta }`.
 
 ```json
 {
@@ -143,6 +143,8 @@ curl "https://api.zernio.com/v2/metrics/inbox?granularity=day" \
 ## More metrics
 
 - Google Analytics metadata uses `GET /v2/metrics/platform-queries/google-analytics/metadata` with `accountId`.
-- For Search Console, use `GET /v2/metrics/platform-queries/google-search-console/sitemaps` with `accountId` or `POST /v2/metrics/platform-queries/google-search-console/url-inspections` with `accountId` and `inspectionUrl` in the body.
-- Read a share card with `GET /v2/metrics/share-card` and `fromDate`.
-- List tracking windows with `GET /v2/metrics/post-windows`. To create one, use `POST /v2/metrics/post-windows` with an `Idempotency-Key`.
+- For Search Console, use `GET /v2/metrics/platform-queries/google-search-console/sitemaps` with `accountId` or `POST /v2/metrics/platform-queries/google-search-console/url-inspections` with `accountId` and `inspectionUrl` in the body. The URL must belong to the connected site.
+- Read a share card with `GET /v2/metrics/share-card` and `fromDate` (`YYYY-MM-DD`).
+- List tracking windows with `GET /v2/metrics/post-windows`. To create one, send `POST /v2/metrics/post-windows` with an `Idempotency-Key` header and a JSON body containing either `postId` (stored external post ID or platform post ID) or both `accountId` and the post's public `url`.
+
+In v1, metadata uses `GET /v1/analytics/googleanalytics/metadata` and tracking windows use `/v1/analytics/tracking`. Search Console and share cards remain under `/v1/analytics`.

@@ -38,7 +38,9 @@ curl "https://api.zernio.com/v2/team/members?limit=50" \
 
 ## Invite a teammate
 
-To create a link without emailing anyone, omit `emails`. Use an unrestricted full-access key with permission to invite. Set `IDEMPOTENCY_KEY` to a new UUID and reuse it only for retries of this invitation.
+In a Personal workspace, invite the first teammate from the dashboard. For a team workspace, set `ZERNIO_API_KEY` to an unrestricted full-access key for someone with permission to invite. Omit `emails` to create a link without emailing anyone.
+
+Replace the sample ID with a profile `id` from `GET /v2/profiles`. Set `IDEMPOTENCY_KEY` to a new UUID and reuse it only for retries of this invitation.
 
 ```bash
 curl -X POST https://api.zernio.com/v2/team/invitations \
@@ -48,4 +50,6 @@ curl -X POST https://api.zernio.com/v2/team/invitations \
   -d '{"scope":"profiles","profileIds":["64f0a1b2c3d4e5f6a7b8c9d0"]}'
 ```
 
-Use real profile IDs for the intended access. Read `inviteUrl` from the `201` response and treat it as private. `scope: "all"` grants access to all profiles.
+Read `inviteUrl` from the `201` response and treat it as private. `scope: "all"` grants access to all profiles.
+
+In v1, `POST /v1/invite/tokens` returns a single-use `inviteUrl` that expires after seven days. For `scope: "profiles"`, include at least one profile you own in `profileIds`. The v1 response also includes `token`, `scope`, `invitedProfileIds` and `expiresAt`.

@@ -5,7 +5,7 @@
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/v2/webhooks` | List webhooks (cursor, at most 50 per team) |
-| `POST` | `/v2/webhooks` | Create a webhook; the answer carries its signing `secret`, once (`Idempotency-Key` required) |
+| `POST` | `/v2/webhooks` | Create a webhook and get its signing `secret` (`Idempotency-Key` required) |
 | `GET` | `/v2/webhooks/{webhookId}` | Get a webhook (no secret: `hasSecret`) |
 | `PATCH` | `/v2/webhooks/{webhookId}` | Update it (`isActive: true` turns an auto-disabled webhook back on) |
 | `DELETE` | `/v2/webhooks/{webhookId}` | Delete it |
@@ -50,7 +50,7 @@ curl -X POST https://api.zernio.com/v2/webhooks \
 }
 ```
 
-Store `secret`: it is shown only in this answer. Optional fields: `isActive`, `customHeaders` (sent with every delivery), `disabledResourceGroups`, `profileIds` and `accountIds` (up to 50 each, deliver only their events). A webhook is turned off only when it has had no successful delivery for 3 days and either 20 events in a row failed every retry or its failures have lasted 3 days. Any success keeps it on.
+Store `secret` securely. The owner or an admin can retrieve it with `GET /v2/webhooks/{webhookId}/credentials`. Optional fields: `isActive`, `customHeaders` (sent with every delivery), `disabledResourceGroups`, `profileIds` and `accountIds` (up to 50 each, deliver only their events). A webhook is turned off only when it has had no successful delivery for 3 days and either 20 events in a row failed every retry or its failures have lasted 3 days. Any success keeps it on.
 
 ## Events (v2 webhooks)
 
@@ -69,7 +69,9 @@ Store `secret`: it is shown only in this answer. Optional fields: `isActive`, `c
 | `automation.run.completed`, `.exited`, `.failed`, `.clicked` | Automation run events |
 | `ad_change.staged`, `.confirmed`, `.failed` | Ad change events |
 
-Other v2 events include `account.connected`, `account.disconnected`, `message.received`, `comment.received`, `review.new` and `whatsapp.template.status_updated`. Check the `events` enum for `POST /v2/webhooks` in the [spec](https://zernio.com/openapi-v2.json). Existing v1 subscriptions retain their old payloads and signature headers. Verify v2 deliveries and deduplicate downstream actions before switching over.
+Other v2 events include `account.connected`, `account.disconnected`, `message.received`, `comment.received`, `review.new` and `whatsapp.template.status_updated`. Check the `events` enum for `POST /v2/webhooks` in the [spec](https://zernio.com/openapi-v2.json).
+
+Existing subscriptions on `/v1/webhooks/settings` keep their v1 payloads and `X-Zernio-Signature` header. Create a separate v2 webhook to migrate. Verify v2 deliveries and deduplicate downstream actions before switching over.
 
 ## Payload (v2)
 

@@ -49,7 +49,9 @@ curl "https://api.zernio.com/v2/conversations?platform=instagram&status=active&l
 }
 ```
 
-Filters: `profileId`, `accountId`, `platform`, `status` (`active`/`archived`), `tags` (contact tags), `unread=true`, `folder=requests` (Facebook and Instagram message requests, one page), `sort` (`last-message-desc` default, `last-message-asc`). `include=unreadCount,adAttribution`; for an unread badge send `unread=true&include=total&limit=1` and read `pagination.total.count`. `meta.failedAccounts` names accounts that could not be read (for example one that must be reconnected).
+Filter by `profileId`, `accountId`, `platform`, `status` (`active`/`archived`), `tags` (contact tags), `unread=true`, `folder=requests` (Facebook Page message requests, one page). Set `sort` (`last-message-desc` by default, or `last-message-asc`).
+
+Use `include=unreadCount,adAttribution` for unread counts and ad attribution. For an unread badge, send `unread=true&include=total&limit=1` and read `pagination.total.count`. `meta.failedAccounts` names accounts that could not be read (for example one that must be reconnected).
 
 **Twitter/X limitation:** encrypted X Chat messages are not exposed by X's API, so some X conversations show only outgoing messages or none.
 
@@ -170,7 +172,7 @@ Google Business and Facebook Pages.
 
 Filters: `accountId`, `profileId`, `platform` (`googlebusiness`, `facebook`), `minRating`, `maxRating`, `hasReply`, `recommendation` (Facebook). `include=summary` adds rating counts and the average on the first page; `include=total` adds `pagination.total`. Each review's `id` is `{accountId}:{reviewId}`.
 
-To sort reviews by rating, pass `sort=rating-desc` or `sort=rating-asc` to `GET /v2/reviews`. Omit `updatedSince` when sorting.
+To sort reviews by rating, pass `sort=rating-desc` or `sort=rating-asc` to `GET /v2/reviews`. Omit `updatedSince` when sorting. The v1 equivalent uses `sortBy=rating` and `sortOrder` on `GET /v1/inbox/reviews`.
 
 ## Chat config (messaging profile)
 
@@ -199,6 +201,9 @@ Upload a local file with `POST /v2/media/uploads` (see `media.md`) and pass the 
 
 ## Migrating conversations
 
-- For incremental sync, pass `updatedSince` (ISO timestamp with offset) to `GET /v2/conversations`. Finish paging before saving `sync.nextUpdatedSince` for the next run. Omit `sort`, `include=total`, `unread=true` and `folder=requests`.
-- Send JSON to `POST /v2/messages`. Use `attachmentUrl` for an attachment or `mediaUrls` for SMS. For WhatsApp templates use `template`.
+- As with `GET /v1/inbox/conversations`, pass `updatedSince` (ISO timestamp with offset) to `GET /v2/conversations` for incremental sync. Omit `sort`, `include=total`, `unread=true` and `folder=requests`.
+- Update records by `id` because results can repeat. Finish paging and retry any accounts in `meta.failedAccounts` with the original `updatedSince` and their `accountId` before saving the last page's `sync.nextUpdatedSince` for the next run.
+- Send `POST /v2/messages` with an `Idempotency-Key` and the recipient or conversation fields [above](#send-message). In JSON, use `attachmentUrl` for a file or `mediaUrls` for SMS. For a local file, use `multipart/form-data` with `attachment` and keep the whole request under about 4 MB.
+- Move WhatsApp template fields from `POST /v1/inbox/conversations` (`templateName`, `templateLanguage`, `templateParams`) into `template` (`name`, `language`, `components`).
+- To refresh an attachment, call `GET /v2/conversations/{conversationId}/messages/{messageId}/attachments/{index}` with the platform message ID and zero-based index. Read `url` and `refreshed` from the `200` response. The v1 route under `/v1/inbox/conversations` requires `accountId` and defaults to a `302` redirect.
 - Subscribe to `message.received`, `comment.received` and `review.new` through [v2 webhooks](webhooks.md).
