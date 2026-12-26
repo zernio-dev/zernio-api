@@ -140,6 +140,9 @@ curl "https://api.zernio.com/v2/metrics/inbox?granularity=day" \
 
 `groupBy`: `hourOfWeek`, `source`, `responseTimeBucket`, `account`, `conversation`.
 
-## Still on v1
+## More metrics
 
-`GET /v1/analytics/googleanalytics/metadata`, the Search Console sitemaps and URL inspection, the share card and the tracking windows (`/v1/analytics/tracking`) have no v2 operation yet: call them on `https://zernio.com/api/v1`.
+- Google Analytics metadata uses `GET /v2/metrics/platform-queries/google-analytics/metadata` with `accountId`.
+- For Search Console, use `GET /v2/metrics/platform-queries/google-search-console/sitemaps` with `accountId` or `POST /v2/metrics/platform-queries/google-search-console/url-inspections` with `accountId` and `inspectionUrl` in the body.
+- Read a share card with `GET /v2/metrics/share-card` and `fromDate`.
+- List tracking windows with `GET /v2/metrics/post-windows`. To create one, use `POST /v2/metrics/post-windows` with an `Idempotency-Key`.

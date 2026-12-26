@@ -11,7 +11,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License"></a>
 </p>
 
-Official Claude Code skill for the [Zernio](https://zernio.com) Social Media Scheduling API, on API v2 (`https://api.zernio.com/v2`). API v1 is deprecated and supported until March 7, 2027; the few routes with no v2 operation yet are marked "Still on v1" in the rule files.
+Official Claude Code skill for the [Zernio](https://zernio.com) Social Media Scheduling API, on API v2 (`https://api.zernio.com/v2`). API v1 is deprecated and supported until March 7, 2027. Use the [v2 spec](https://zernio.com/openapi-v2.json) to check operation support.
 
 ## Installation
 

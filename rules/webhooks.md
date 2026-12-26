@@ -69,7 +69,7 @@ Store `secret`: it is shown only in this answer. Optional fields: `isActive`, `c
 | `automation.run.completed`, `.exited`, `.failed`, `.clicked` | Automation run events |
 | `ad_change.staged`, `.confirmed`, `.failed` | Ad change events |
 
-**Still on v1:** account events (`account.connected`, `account.disconnected`), message, comment, review, call, phone number, WhatsApp and the other v1 events are delivered only to v1 webhooks (`/v1/webhooks/settings` on `https://zernio.com/api/v1`, v1 payload, `X-Zernio-Signature`). Existing v1 webhooks keep their v1 payloads; nothing is converted. A messaging integration keeps its v1 webhook.
+Other v2 events include `account.connected`, `account.disconnected`, `message.received`, `comment.received`, `review.new` and `whatsapp.template.status_updated`. Check the `events` enum for `POST /v2/webhooks` in the [spec](https://zernio.com/openapi-v2.json). Existing v1 subscriptions retain their old payloads and signature headers. Verify v2 deliveries and deduplicate downstream actions before switching over.
 
 ## Payload (v2)
 

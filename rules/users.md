@@ -36,39 +36,16 @@ curl "https://api.zernio.com/v2/team/members?limit=50" \
 - `profileAccess`: `all`, or `restricted` with the `profileIds` the member can reach. Emails are not returned.
 - There is no get-by-id: v1 `GET /v1/users/{userId}` maps to this list; find the member by `id`.
 
-## Invites (still on v1)
+## Invite a teammate
 
-Creating an invite link has no v2 operation yet. Keep calling v1 at `https://zernio.com/api/v1`:
-
-| Method | Path | Purpose |
-|--------|------|---------|
-| POST   | `/v1/invite/tokens` | Create invite token + URL (v1 only) |
+To create a link without emailing anyone, omit `emails`. Use an unrestricted full-access key with permission to invite. Set `IDEMPOTENCY_KEY` to a new UUID and reuse it only for retries of this invitation.
 
 ```bash
-# Invite with access to specific profiles
-curl -X POST https://zernio.com/api/v1/invite/tokens \
-  -H "Authorization: Bearer YOUR_API_KEY" \
+curl -X POST https://api.zernio.com/v2/team/invitations \
+  -H "Authorization: Bearer $ZERNIO_API_KEY" \
+  -H "Idempotency-Key: $IDEMPOTENCY_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "scope": "profiles",
-    "profileIds": ["64f0a1b2c3d4e5f6a7b8c9d0", "64f0a1b2c3d4e5f6a7b8c9d1"]
-  }'
-
-# Invite with access to all profiles
-# {"scope": "all"}
+  -d '{"scope":"profiles","profileIds":["64f0a1b2c3d4e5f6a7b8c9d0"]}'
 ```
 
-Response (v1 shape):
-```json
-{
-  "token": "inv_abc123def456ghi789",
-  "scope": "profiles",
-  "invitedProfileIds": ["..."],
-  "expiresAt": "2024-11-08T10:30:00Z",
-  "inviteUrl": "https://zernio.com/invite/inv_abc123def456ghi789"
-}
-```
-
-- `scope: profiles` requires a non-empty `profileIds[]`. All IDs must be owned by the authenticated user (`403` otherwise).
-- Invites are **single-use** and expire after 7 days.
-- Share `inviteUrl` with the invitee: they sign up or log in at that link and the profile access is attached automatically.
+Use real profile IDs for the intended access. Read `inviteUrl` from the `201` response and treat it as private. `scope: "all"` grants access to all profiles.

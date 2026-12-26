@@ -276,15 +276,16 @@ To fix what it finds, follow [fix-conversion-tracking.md](fix-conversion-trackin
 
 Ad accounts come from an ads connection, made with `POST /v2/connections` and the ads platform value (`metaads`, `googleads`, `tiktokads`, `linkedinads`, `pinterestads`, `xads`, `redditads`, `microsoftads`, `openaiads`, `snapchatads`). Meta, LinkedIn and Pinterest reuse the posting account's login; TikTok, X, Google, Reddit and Microsoft need their own login; OpenAI takes an `apiKey`. See [connect.md](connect.md).
 
-## Still on v1
+## Google Ads negative keywords
 
-Google negative keyword edits have no v2 operation yet; call them on `https://zernio.com/api/v1`. `remove` wins over `add` for the same keyword, existing keywords are not added twice, and bare strings mean broad match:
+Use a fresh `Idempotency-Key` for each change and reuse it on retries. To edit a campaign incrementally, send `add` or `remove` or both.
 
 ```bash
-curl -X PATCH https://zernio.com/api/v1/ads/campaigns/CAMPAIGN_ID/negative-keywords \
-  -H "Authorization: Bearer YOUR_API_KEY" \
+curl -X PATCH "https://api.zernio.com/v2/campaigns/$CAMPAIGN_ID/negative-keywords" \
+  -H "Authorization: Bearer $ZERNIO_API_KEY" \
+  -H "Idempotency-Key: $IDEMPOTENCY_KEY" \
   -H "Content-Type: application/json" \
-  -d '{ "accountId": "ACCOUNT_ID", "add": ["free"], "remove": [{ "text": "jobs", "matchType": "phrase" }] }'
+  -d '{"add":["free"],"remove":[{"text":"jobs","matchType":"phrase"}]}'
 ```
 
-The same `add` / `remove` body on `PATCH /v1/ads/accounts/negative-keyword-lists/{listId}/keywords` edits a shared list, which changes every campaign using it. `PUT` on either path replaces the full set.
+For a shared list, send the same body to `PATCH /v2/ad-accounts/{adAccountId}/negative-keyword-lists/{listId}/keywords`. This affects every campaign using the list. Only send `keywords` alone if you intend to replace the entire set.

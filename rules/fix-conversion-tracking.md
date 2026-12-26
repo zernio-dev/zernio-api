@@ -14,7 +14,7 @@ Ask the user before you change production code, deploy, or change an ad account.
 
 ## 1. Scan
 
-`createConversionAudit` with `url` and an idempotency key (REST: `POST /v2/tracking/audits`, a job whose `result` is the report). Write down:
+`createConversionAudit` with `body: {"url":"https://brand.com"}` and an idempotency key (REST: `POST /v2/tracking/audits`, a job whose `result` is the report). Write down:
 
 - `report.score`.
 - Each entry of `networks`: `key` and `setup`.
@@ -71,7 +71,7 @@ Do this when the scan shows cookies Safari cuts to 7 days. A path of the site it
 1. `updateTrackingSite` with `siteId` and `{ "proxyPath": "/zt" }` (REST: `PATCH /v2/tracking/sites/{siteId}`), using a path the site does not serve pages on. Keep `siteKey` and `proxy.secret`.
 2. Add the ready-made proxy for the site's platform (Next.js, Vercel, Cloudflare Workers, Netlify, nginx, WordPress) from https://docs.zernio.com/products/server-side-tracking/own-domain-path, with `ZERNIO_SITE_KEY` and `ZERNIO_PROXY_SECRET` set to those two values. A plain rewrite rule is not enough: it cannot sign the request.
 3. Replace the tag with the new `install.snippet`, which loads from the site's own path.
-4. After the deploy, check the proxy until `proxy.status` is `verified`. This check has no v2 operation yet: call `POST https://zernio.com/api/v1/tracking-sites/{siteId}/proxy-check` (v1 MCP tool `conversions_check_tracking_site_proxy`).
+4. After deployment, call `createTrackingSiteCheck` (`POST /v2/tracking/sites/{siteId}/checks`) with `{"kind":"proxy"}`. Read `site.proxy.status` in the response and confirm it is `verified`.
 
 A Shopify store can do this only when its domain runs through its own Cloudflare zone (the Cloudflare Worker proxy on `store.com/zt/*`). Otherwise skip this step and tell the owner Safari's cap stays.
 

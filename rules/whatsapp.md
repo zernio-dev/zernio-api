@@ -184,7 +184,7 @@ curl -X POST https://api.zernio.com/v2/phone-numbers \
 - Options: `numberType`, `areaCode`, `phoneNumber` (from `GET /v2/phone-numbers/search`), `connectWhatsApp: false` (calls and SMS only), `allowMultiple` (a second purchase within 10 minutes).
 - **Statuses:** `pending_payment`, `provisioning`, `verifying`, `pending_regulatory`, `regulatory_declined`, `active`, `suspended`, `releasing`, `released`.
 
-**Still on v1:** WhatsApp pricing analytics (`GET /v1/whatsapp/pricing-analytics`) has no v2 operation yet.
+Read pricing analytics with `GET /v2/channels/whatsapp/{accountId}/pricing-analytics`. Pass `start` and `end` as ISO dates and `granularity` as `HALF_HOUR`, `DAILY` or `MONTHLY`.
 
 ## Group Chats
 

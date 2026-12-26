@@ -170,7 +170,7 @@ Google Business and Facebook Pages.
 
 Filters: `accountId`, `profileId`, `platform` (`googlebusiness`, `facebook`), `minRating`, `maxRating`, `hasReply`, `recommendation` (Facebook). `include=summary` adds rating counts and the average on the first page; `include=total` adds `pagination.total`. Each review's `id` is `{accountId}:{reviewId}`.
 
-**Still on v1:** sorting reviews by rating (`sortBy=rating`, `sortOrder` on `GET /v1/inbox/reviews`). v2 lists newest first only.
+To sort reviews by rating, pass `sort=rating-desc` or `sort=rating-asc` to `GET /v2/reviews`. Omit `updatedSince` when sorting.
 
 ## Chat config (messaging profile)
 
@@ -197,12 +197,8 @@ curl -X PATCH "https://api.zernio.com/v2/accounts/ACCOUNT_ID/messaging-profile" 
 
 Upload a local file with `POST /v2/media/uploads` (see `media.md`) and pass the resulting `url` as `attachmentUrl`.
 
-## Still on v1
+## Migrating conversations
 
-These conversation features are not in v2 yet; keep the v1 call (`https://zernio.com/api/v1`) for them:
-
-- `updatedSince` on `GET /v1/inbox/conversations` (incremental sync). v2 answers `400 unknown_field`: page the list instead.
-- A `multipart/form-data` `attachment` upload when sending. v2 is JSON only: use `attachmentUrl` (`mediaUrls` for SMS).
-- WhatsApp template fields on `POST /v1/inbox/conversations` (`templateName`, `templateLanguage`, `templateParams`, ...). In v2 send `template` (`name`, `language`, `components`) with `POST /v2/messages`.
-- The 302 redirect of `GET /v1/inbox/conversations/{conversationId}/messages/{messageId}/attachments/{index}`. v2 answers `200` with `{ url, refreshed }`.
-- Message, comment and review webhooks are delivered only to v1 webhooks (see `webhooks.md`).
+- For incremental sync, pass `updatedSince` (ISO timestamp with offset) to `GET /v2/conversations`. Finish paging before saving `sync.nextUpdatedSince` for the next run. Omit `sort`, `include=total`, `unread=true` and `folder=requests`.
+- Send JSON to `POST /v2/messages`. Use `attachmentUrl` for an attachment or `mediaUrls` for SMS. For WhatsApp templates use `template`.
+- Subscribe to `message.received`, `comment.received` and `review.new` through [v2 webhooks](webhooks.md).
