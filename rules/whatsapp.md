@@ -67,7 +67,7 @@ Optional: `libraryTemplateBodyInputs`.
 
 ### Update
 
-Only `components` and `messageSendTtlSeconds` can change; name, language and category cannot. Meta allows edits in `APPROVED`, `REJECTED` or `PAUSED`, an approved template at most once a day and 10 times in 30 days. A components change sends the variant back to review. The outcome arrives on the `whatsapp.template.status_updated` webhook (a v1 webhook event).
+Only `components` and `messageSendTtlSeconds` can change; name, language and category cannot. Meta allows edits in `APPROVED`, `REJECTED` or `PAUSED`, an approved template at most once a day and 10 times in 30 days. A components change sends the variant back to review. The outcome arrives on the `whatsapp.template.status_updated` webhook (available in both v1 and v2).
 
 ## Flows
 
@@ -184,7 +184,7 @@ curl -X POST https://api.zernio.com/v2/phone-numbers \
 - Options: `numberType`, `areaCode`, `phoneNumber` (from `GET /v2/phone-numbers/search`), `connectWhatsApp: false` (calls and SMS only), `allowMultiple` (a second purchase within 10 minutes).
 - **Statuses:** `pending_payment`, `provisioning`, `verifying`, `pending_regulatory`, `regulatory_declined`, `active`, `suspended`, `releasing`, `released`.
 
-**Still on v1:** WhatsApp pricing analytics (`GET /v1/whatsapp/pricing-analytics`) has no v2 operation yet.
+Move the WhatsApp account ID from the query on `GET /v1/whatsapp/pricing-analytics` into the path on `GET /v2/channels/whatsapp/{accountId}/pricing-analytics`. Pass `start` and `end` as ISO dates and `granularity` as `HALF_HOUR`, `DAILY` or `MONTHLY`. Limit `HALF_HOUR` to 31 days.
 
 ## Group Chats
 
